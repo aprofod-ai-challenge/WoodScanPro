@@ -1,0 +1,9 @@
+[project]
+name = "woodvision"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = [
+  "line-profiler>=5.1.0",
+  "opencv-python>=5.0.0.93",
+  "pycocotools>=2.0.11",
+]
