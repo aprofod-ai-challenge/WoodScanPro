@@ -7,6 +7,12 @@ from numpy.typing import NDArray
 
 
 @dataclass
+class Point:
+    x: int
+    y: int
+
+
+@dataclass
 class Circle:
     cx: float
     cy: float
@@ -24,17 +30,9 @@ class DistanceMeasurement:
 
 
 @dataclass
-class BoundingBox:
-    left: float
-    top: float
-    right: float
-    bottom: float
-
-
-@dataclass
 class VolumeEstimate:
     circles: list[Circle]
-    stack_bounding_box: BoundingBox
+    contour: list[Point]
     wood_volume: float
     wood_volume_ratio: float
 
@@ -99,17 +97,40 @@ class VolumeEstimator:
         wood_volume = total_area * length
         return wood_volume
 
+    def __calculate_contour(self, circles, image_shape):
+        mask = np.zeros(image_shape, dtype=np.uint8)
+        for c in circles:
+            cv2.circle(mask, (round(c.cx), round(c.cy)), round(c.radius), 1, -1)
+
+        median_diameter_px = float(np.median([2.0 * c.radius for c in circles]))
+        kernel_px = max(3, round(median_diameter_px * 0.5))
+        if kernel_px % 2 == 0:
+            kernel_px += 1
+
+        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_px, kernel_px))
+
+        closed_mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel, iterations=1)
+
+        contours = cv2.findContours(
+            closed_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE
+        )[0]
+
+        if not contours:
+            raise ValueError("No contours found in the combined mask")
+
+        contour = max(contours, key=cv2.contourArea)
+        contour_area = cv2.contourArea(contour)
+
+        pts = contour.reshape(-1, 2)
+        contour_points = [Point(x=int(x), y=int(y)) for x, y in pts]
+        return contour_points, contour_area
+
     def __calculate_wood_volume_ratio(
-        self, masks, meters_per_pixel, length, wood_volume
+        self, contour_area, meters_per_pixel, length, wood_volume
     ):
-        total_mask = np.logical_or.reduce(masks).astype(np.uint8)
-        if not np.any(total_mask):
-            raise ValueError("Masks contains no foreground pixels")
-        x, y, w, h = cv2.boundingRect(total_mask)
-        bounding_box_volume = (w * meters_per_pixel) * (h * meters_per_pixel) * length
-        wood_volume_ratio = wood_volume / bounding_box_volume
-        stack_bounding_box = BoundingBox(x, y, x + w, y + h)
-        return wood_volume_ratio, stack_bounding_box
+        contour_volume = contour_area * meters_per_pixel**2 * length
+        wood_volume_ratio = wood_volume / contour_volume
+        return wood_volume_ratio
 
     def estimate(
         self,
@@ -128,13 +149,15 @@ class VolumeEstimator:
 
         wood_volume = self.__calculate_wood_volume(circles, meters_per_pixel, length)
 
-        wood_volume_ratio, stack_bounding_box = self.__calculate_wood_volume_ratio(
-            masks, meters_per_pixel, length, wood_volume
+        contour, contour_area = self.__calculate_contour(circles, masks[0].shape)
+
+        wood_volume_ratio = self.__calculate_wood_volume_ratio(
+            contour_area, meters_per_pixel, length, wood_volume
         )
 
         return VolumeEstimate(
             circles=circles,
-            stack_bounding_box=stack_bounding_box,
+            contour=contour,
             wood_volume=wood_volume,
             wood_volume_ratio=wood_volume_ratio,
         )
