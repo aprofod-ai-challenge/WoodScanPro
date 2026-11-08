@@ -1,27 +1,24 @@
-from dataclasses import dataclass
 from math import hypot, pi, sqrt
 
 import cv2
 import numpy as np
 from numpy.typing import NDArray
+from pydantic import BaseModel
 
 
-@dataclass
-class Point:
+class Point(BaseModel):
     x: int
     y: int
 
 
-@dataclass
-class Circle:
+class Circle(BaseModel):
     cx: float
     cy: float
     radius: float
-    area: float
+    area: float = 0.0
 
 
-@dataclass
-class DistanceMeasurement:
+class DistanceMeasurement(BaseModel):
     start_x: float
     start_y: float
     end_x: float
@@ -29,8 +26,7 @@ class DistanceMeasurement:
     actual_length: float
 
 
-@dataclass
-class VolumeEstimate:
+class VolumeEstimate(BaseModel):
     circles: list[Circle]
     contour: list[Point]
     wood_volume: float
@@ -71,7 +67,7 @@ class VolumeEstimator:
             cx += x0
             cy += y0
 
-            circles.append(Circle(cx, cy, radius, 0.0))
+            circles.append(Circle(cx=cx, cy=cy, radius=radius))
         return circles
 
     def __calculate_meters_per_pixel(self, measurement):

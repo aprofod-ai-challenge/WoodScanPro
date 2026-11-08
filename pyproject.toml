@@ -8,6 +8,7 @@ dependencies = [
   "onnxslim>=0.1.99",
   "opencv-python>=5.0.0.93",
   "pycocotools>=2.0.11",
+  "pydantic>=2.14.3",
   "sahi[onnx]>=0.14.0",
   "ultralytics>=8.4.203",
 ]
