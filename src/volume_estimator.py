@@ -38,34 +38,14 @@ class VolumeEstimator:
         circles = []
         for mask in masks:
             mask = (mask > 0).astype(np.uint8)
-            area = np.sum(mask)
+            moments = cv2.moments(mask)
+            area = moments["m00"]
+            if area <= 0.0:
+                continue
 
+            cx = moments["m10"] / area
+            cy = moments["m01"] / area
             radius = sqrt(area / pi)
-            kernel_radius = int(radius)
-
-            y, x = np.ogrid[
-                -kernel_radius : kernel_radius + 1,
-                -kernel_radius : kernel_radius + 1,
-            ]
-            circle = ((x * x + y * y) <= radius * radius).astype(np.float32)
-
-            bx, by, bw, bh = cv2.boundingRect(mask)
-            height, width = mask.shape
-
-            x0 = max(0, int(bx - radius))
-            y0 = max(0, int(by - radius))
-            x1 = min(width, int(bx + bw + radius))
-            y1 = min(height, int(by + bh + radius))
-
-            roi = mask[y0:y1, x0:x1]
-
-            score = cv2.filter2D(
-                roi, cv2.CV_32F, circle, borderType=cv2.BORDER_CONSTANT
-            )
-
-            cx, cy = cv2.minMaxLoc(score)[3]
-            cx += x0
-            cy += y0
 
             circles.append(Circle(cx=cx, cy=cy, radius=radius))
         return circles
