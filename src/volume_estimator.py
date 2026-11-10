@@ -79,7 +79,7 @@ class VolumeEstimator:
             cv2.circle(mask, (round(c.cx), round(c.cy)), round(c.radius), 1, -1)
 
         median_diameter_px = float(np.median([2.0 * c.radius for c in circles]))
-        kernel_px = max(3, round(median_diameter_px * 0.5))
+        kernel_px = max(3, round(median_diameter_px * 1.4))
         if kernel_px % 2 == 0:
             kernel_px += 1
 
