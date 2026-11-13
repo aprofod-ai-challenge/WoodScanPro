@@ -3,6 +3,7 @@ name = "woodvision"
 version = "0.1.0"
 requires-python = ">=3.13"
 dependencies = [
+  "fastapi[standard]>=0.162.5",
   "line-profiler>=5.1.0",
   "onnxruntime>=1.31.1",
   "onnxslim>=0.1.99",

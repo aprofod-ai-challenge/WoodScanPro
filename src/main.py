@@ -1,0 +1,100 @@
+import base64
+import shutil
+import tempfile
+import threading
+from pathlib import Path
+from typing import Annotated
+
+import cv2
+import numpy as np
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.responses import Response
+from pydantic import BaseModel
+
+from stitcher import Stitcher
+from tiled_inference import TiledInference
+from volume_estimator import (
+    Circle,
+    DistanceMeasurement,
+    VolumeEstimate,
+    VolumeEstimator,
+)
+
+app = FastAPI()
+model = TiledInference()
+predict_lock = threading.Lock()
+
+
+@app.post(path="/stitch")
+def upload_video(file: Annotated[UploadFile, File()]):
+    if not file.content_type or not file.content_type.startswith("video/"):
+        raise HTTPException(status_code=400, detail="File must be a video.")
+
+    if not file.filename:
+        raise HTTPException(
+            status_code=400,
+            detail="Uploaded file must have a filename.",
+        )
+
+    file_path = None
+
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="wb",
+            suffix=Path(file.filename).suffix,
+            delete=False,
+        ) as buffer:
+            file_path = Path(buffer.name)
+            shutil.copyfileobj(file.file, buffer)
+
+        try:
+            stitcher = Stitcher(file_path)
+            image = stitcher.run()
+        except Exception as exc:
+            raise HTTPException(
+                status_code=500,
+                detail="Image stitching failed.",
+            ) from exc
+
+        success, encoded = cv2.imencode(".png", image)
+
+        if not success:
+            raise HTTPException(
+                status_code=500,
+                detail="Image encoding failed.",
+            )
+
+        return Response(
+            content=encoded.tobytes(),
+            media_type="image/png",
+        )
+
+    finally:
+        file.file.close()
+
+        if file_path is not None:
+            file_path.unlink(missing_ok=True)
+
+
+@app.post("/predict")
+def predict(file: Annotated[UploadFile, File()]):
+    image = cv2.imdecode(
+        np.frombuffer(file.file.read(), np.uint8),
+        cv2.IMREAD_COLOR,
+    )
+
+    if image is None:
+        raise HTTPException(400, "Invalid image")
+
+    with predict_lock:
+        masks = model.predict(image)
+
+    encoded_masks = []
+    for mask in masks:
+        mask_uint8 = mask.astype(np.uint8) * 255
+        success, png_buffer = cv2.imencode(".png", mask_uint8)
+        if not success:
+            raise HTTPException(500, "Could not encode prediction mask")
+        encoded_masks.append(base64.b64encode(png_buffer).decode("utf-8"))
+
+    return {"masks": encoded_masks}
