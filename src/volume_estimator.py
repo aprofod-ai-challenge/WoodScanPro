@@ -123,7 +123,7 @@ class VolumeEstimator:
 
     def estimate(
         self,
-        circles: list[Circle],
+        circles: list[CircleBase],
         image_shape: tuple[int, int],
         measurement: DistanceMeasurement,
         length: float,
@@ -133,18 +133,18 @@ class VolumeEstimator:
 
         meters_per_pixel = self.__calculate_meters_per_pixel(measurement)
 
-        circles, wood_volume = self.__calculate_wood_volume(
+        estimated_circles, wood_volume = self.__calculate_wood_volume(
             circles, meters_per_pixel, length
         )
 
-        contour, contour_area = self.__calculate_contour(circles, image_shape)
+        contour, contour_area = self.__calculate_contour(estimated_circles, image_shape)
 
         wood_volume_ratio = self.__calculate_wood_volume_ratio(
             contour_area, meters_per_pixel, length, wood_volume
         )
 
         return VolumeEstimate(
-            circles=circles,
+            circles=estimated_circles,
             contour=contour,
             wood_volume=wood_volume,
             wood_volume_ratio=wood_volume_ratio,

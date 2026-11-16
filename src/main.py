@@ -14,7 +14,13 @@ from pydantic import BaseModel
 
 from stitcher import Stitcher
 from tiled_inference import TiledInference
-from volume_estimator import CircleBase, VolumeEstimator
+from volume_estimator import (
+    Circle,
+    CircleBase,
+    DistanceMeasurement,
+    Point,
+    VolumeEstimator,
+)
 
 app = FastAPI()
 model = TiledInference()
@@ -139,3 +145,49 @@ def fit_circles(body: FitCirclesRequest) -> FitCirclesResponse:
 
     result = estimator.fit_circles(masks)
     return FitCirclesResponse(circles=result)
+
+
+class EstimateRequest(BaseModel):
+    circles: list[CircleBase]
+    image_shape: tuple[int, int]
+    measurement: DistanceMeasurement
+    length: float
+
+
+class EstimateResponse(BaseModel):
+    circles: list[Circle]
+    contour: list[Point]
+    wood_volume: float
+    wood_volume_ratio: float
+
+
+@app.post("/estimate")
+def estimate(body: EstimateRequest) -> EstimateResponse:
+    estimator = VolumeEstimator()
+
+    height, width = body.image_shape
+    if height <= 0 or width <= 0:
+        raise HTTPException(
+            status_code=422,
+            detail="Image shape dimensions must be positive",
+        )
+
+    try:
+        result = estimator.estimate(
+            circles=body.circles,
+            image_shape=body.image_shape,
+            measurement=body.measurement,
+            length=body.length,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=str(exc),
+        ) from exc
+
+    return EstimateResponse(
+        circles=result.circles,
+        contour=result.contour,
+        wood_volume=result.wood_volume,
+        wood_volume_ratio=result.wood_volume_ratio,
+    )
