@@ -10,17 +10,17 @@ import numpy as np
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import Response
 from numpy.typing import NDArray
-from pydantic import BaseModel
 
+from schemas import (
+    EstimateRequest,
+    EstimateResponse,
+    FitCirclesRequest,
+    FitCirclesResponse,
+    PredictResponse,
+)
 from stitcher import Stitcher
 from tiled_inference import TiledInference
-from volume_estimator import (
-    Circle,
-    CircleBase,
-    DistanceMeasurement,
-    Point,
-    VolumeEstimator,
-)
+from volume_estimator import VolumeEstimator
 
 app = FastAPI()
 model = TiledInference()
@@ -79,7 +79,7 @@ def upload_video(file: Annotated[UploadFile, File()]):
 
 
 @app.post("/predict")
-def predict(file: Annotated[UploadFile, File()]):
+def predict(file: Annotated[UploadFile, File()]) -> PredictResponse:
     image = cv2.imdecode(
         np.frombuffer(file.file.read(), np.uint8),
         cv2.IMREAD_COLOR,
@@ -99,15 +99,7 @@ def predict(file: Annotated[UploadFile, File()]):
             raise HTTPException(500, "Could not encode prediction mask")
         encoded_masks.append(base64.b64encode(png_buffer).decode("utf-8"))
 
-    return {"masks": encoded_masks}
-
-
-class FitCirclesRequest(BaseModel):
-    masks: list[str]
-
-
-class FitCirclesResponse(BaseModel):
-    circles: list[CircleBase]
+    return PredictResponse(masks=encoded_masks)
 
 
 @app.post("/fit-circles")
@@ -145,20 +137,6 @@ def fit_circles(body: FitCirclesRequest) -> FitCirclesResponse:
 
     result = estimator.fit_circles(masks)
     return FitCirclesResponse(circles=result)
-
-
-class EstimateRequest(BaseModel):
-    circles: list[CircleBase]
-    image_shape: tuple[int, int]
-    measurement: DistanceMeasurement
-    length: float
-
-
-class EstimateResponse(BaseModel):
-    circles: list[Circle]
-    contour: list[Point]
-    wood_volume: float
-    wood_volume_ratio: float
 
 
 @app.post("/estimate")
