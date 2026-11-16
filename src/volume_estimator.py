@@ -11,11 +11,14 @@ class Point(BaseModel):
     y: int
 
 
-class Circle(BaseModel):
+class CircleBase(BaseModel):
     cx: float
     cy: float
     radius: float
-    area: float = 0.0
+
+
+class Circle(CircleBase):
+    real_area: float
 
 
 class DistanceMeasurement(BaseModel):
@@ -49,13 +52,23 @@ class VolumeEstimator:
         return meters_per_pixel
 
     def __calculate_wood_volume(self, circles, meters_per_pixel, length):
+        circles_with_area: list[Circle] = []
         total_area = 0.0
         for circle in circles:
             pixel_area = pi * circle.radius**2
-            circle.area = pixel_area * (meters_per_pixel**2)
-            total_area += circle.area
+            real_area = pixel_area * (meters_per_pixel**2)
+            total_area += real_area
+            circles_with_area.append(
+                Circle(
+                    cx=circle.cx,
+                    cy=circle.cy,
+                    radius=circle.radius,
+                    real_area=real_area,
+                )
+            )
         wood_volume = total_area * length
-        return wood_volume
+
+        return circles_with_area, wood_volume
 
     def __calculate_contour(self, circles, image_shape):
         mask = np.zeros(image_shape, dtype=np.uint8)
@@ -92,7 +105,7 @@ class VolumeEstimator:
         wood_volume_ratio = wood_volume / contour_volume
         return wood_volume_ratio
 
-    def fit_circles(self, masks: list[NDArray[np.uint8]]) -> list[Circle]:
+    def fit_circles(self, masks: list[NDArray[np.uint8]]) -> list[CircleBase]:
         circles = []
         for mask in masks:
             mask = (mask > 0).astype(np.uint8)
@@ -105,7 +118,7 @@ class VolumeEstimator:
             cy = moments["m01"] / area
             radius = sqrt(area / pi)
 
-            circles.append(Circle(cx=cx, cy=cy, radius=radius))
+            circles.append(CircleBase(cx=cx, cy=cy, radius=radius))
         return circles
 
     def estimate(
@@ -120,7 +133,9 @@ class VolumeEstimator:
 
         meters_per_pixel = self.__calculate_meters_per_pixel(measurement)
 
-        wood_volume = self.__calculate_wood_volume(circles, meters_per_pixel, length)
+        circles, wood_volume = self.__calculate_wood_volume(
+            circles, meters_per_pixel, length
+        )
 
         contour, contour_area = self.__calculate_contour(circles, image_shape)
 

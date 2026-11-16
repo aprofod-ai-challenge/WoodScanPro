@@ -9,16 +9,12 @@ import cv2
 import numpy as np
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import Response
+from numpy.typing import NDArray
 from pydantic import BaseModel
 
 from stitcher import Stitcher
 from tiled_inference import TiledInference
-from volume_estimator import (
-    Circle,
-    DistanceMeasurement,
-    VolumeEstimate,
-    VolumeEstimator,
-)
+from volume_estimator import CircleBase, VolumeEstimator
 
 app = FastAPI()
 model = TiledInference()
@@ -98,3 +94,48 @@ def predict(file: Annotated[UploadFile, File()]):
         encoded_masks.append(base64.b64encode(png_buffer).decode("utf-8"))
 
     return {"masks": encoded_masks}
+
+
+class FitCirclesRequest(BaseModel):
+    masks: list[str]
+
+
+class FitCirclesResponse(BaseModel):
+    circles: list[CircleBase]
+
+
+@app.post("/fit-circles")
+def fit_circles(body: FitCirclesRequest) -> FitCirclesResponse:
+    estimator = VolumeEstimator()
+    masks: list[NDArray[np.uint8]] = []
+
+    for encoded_mask in body.masks:
+        try:
+            png_buffer = base64.b64decode(encoded_mask, validate=True)
+        except ValueError:
+            raise HTTPException(
+                status_code=422,
+                detail="Invalid base64-encoded mask",
+            )
+
+        if not png_buffer:
+            raise HTTPException(
+                status_code=422,
+                detail="Empty mask",
+            )
+
+        mask = cv2.imdecode(
+            np.frombuffer(png_buffer, dtype=np.uint8),
+            cv2.IMREAD_GRAYSCALE,
+        )
+
+        if mask is None:
+            raise HTTPException(
+                status_code=422,
+                detail="Invalid PNG mask",
+            )
+
+        masks.append(np.asarray(mask, dtype=np.uint8))
+
+    result = estimator.fit_circles(masks)
+    return FitCirclesResponse(circles=result)
