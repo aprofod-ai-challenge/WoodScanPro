@@ -34,6 +34,7 @@ class VolumeEstimate(BaseModel):
     contour: list[Point]
     wood_volume: float
     wood_volume_ratio: float
+    mean_log_volume: float
 
 
 class VolumeEstimator:
@@ -143,9 +144,12 @@ class VolumeEstimator:
             contour_area, meters_per_pixel, length, wood_volume
         )
 
+        mean_log_volume = wood_volume / len(estimated_circles)
+
         return VolumeEstimate(
             circles=estimated_circles,
             contour=contour,
             wood_volume=wood_volume,
             wood_volume_ratio=wood_volume_ratio,
+            mean_log_volume=mean_log_volume,
         )
