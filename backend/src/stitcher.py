@@ -17,15 +17,38 @@ What is found decides the processing:
   * calibration only         -> original algorithm on undistorted frames
   * orientation (+/- calib.) -> rotation-compensated frames, translation-only model
 """
+import contextlib
 import csv
+import io
 import json
 from pathlib import Path
 
 import cv2
 import numpy as np
 
+# ---- Resolution settings (frame WIDTH in px; for vertical videos the width is the short side)
+# Motion estimation (keyframe selection, registration) runs at this width, capped at the
+# video's native width. Lower widths proved more robust.
+PROCESSING_WIDTH = {
+    "portrait": 600,    # vertical videos
+    "landscape": 600,   # horizontal videos
+}
+# The keyframes are then re-read and stitched at this width.
+# None = native video width (full resolution); 0 = same as the processing width.
+RENDER_WIDTH = {
+    "portrait": 850,    # vertical videos
+    "landscape": 1260,   # horizontal videos
+}
+
 REFERENCE_WIDTH = 720.0
-MAX_PROCESSING_WIDTH = 1080
+# Original pipeline, lead-in: at the start of a segment, while every step so far has a
+# measured scale that differs from 1 by more than this, the camera is still approaching the
+# pile. Those steps keep their scale (similarity transform), the first keyframe is resized
+# to the scale of the latest lead-in keyframe (intermediate ones are dropped) and only fills
+# what lies beyond that keyframe's frame edge (see stitch_strips).
+# Only in the first LEAD_IN_MAX_FRACTION of the video.
+LEAD_IN_MAX_SCALE_CHANGE = 0.03
+LEAD_IN_MAX_FRACTION = 0.3
 
 # Settings used with orientation data (rotation-compensated, levelled frames).
 SENSOR_LAYOUT_PROFILES = {
@@ -76,11 +99,13 @@ class Stitcher:
         direction="auto",
         imu_offset_ms=0.0,
         reference_orientation="level",
+        render_width=None,
     ):
         """
         :param video_path: Path to the input video file.
         :param sample_fps: Rate at which video frames are inspected.
-        :param resize_width: Processing width (default: min(native_w, 1080)).
+        :param resize_width: Processing width for motion estimation
+            (default: min(native_w, PROCESSING_WIDTH[portrait/landscape])).
         :param min_step_px: Minimum forward motion (px) between keyframes.
         :param roi_y_range: Vertical fraction (top, bottom) used for motion estimation.
         :param roi_x_range: Horizontal fraction (left, right) used for motion estimation.
@@ -95,6 +120,9 @@ class Stitcher:
         :param imu_offset_ms: Added to the video timestamp before looking up the orientation.
         :param reference_orientation: 'level' (gravity-levelled virtual camera facing the
             median heading) or 'first' (orientation of the first frame).
+        :param render_width: Width at which the keyframes are re-read and stitched once
+            the motion is known. Default: RENDER_WIDTH[portrait/landscape], where None =
+            native video width; 0 = stitch at the processing width (no re-read).
         """
         self.video_path = video_path
         self.debug_dir = Path(debug_dir) if debug_dir else None
@@ -148,7 +176,11 @@ class Stitcher:
 
         # ---- processing resolution -------------------------------------------------
         self.resize_width = (
-            int(resize_width) if resize_width is not None else min(native_w, MAX_PROCESSING_WIDTH)
+            int(resize_width) if resize_width is not None
+            else min(native_w, PROCESSING_WIDTH[self.capture_layout])
+        )
+        self.render_width = (
+            RENDER_WIDTH[self.capture_layout] if render_width is None else render_width
         )
         resize_scale = self.resize_width / float(native_w)
         self.resize_height = int(round(native_h * resize_scale))
@@ -956,6 +988,10 @@ class Stitcher:
         return float(res[0, 0])
 
     def _legacy_step_transform(self, pts1, des1, pts2, des2, img_height, ratio=0.75):
+        """Rigid (scale-locked) step transform. The full similarity measured by the fit,
+        before the scale is locked, is kept in self.last_step_similarity (3x3) and its
+        scale in self.last_step_scale (both None when no transform is found)."""
+        self.last_step_scale = self.last_step_similarity = None
         if des1 is None or des2 is None or len(des1) < 10 or len(des2) < 10:
             return None, 0.0
         matches = self.matcher.knnMatch(des2, des1, k=2)
@@ -1004,6 +1040,8 @@ class Stitcher:
         theta = np.arctan2(b, a)
         if abs(theta) > np.deg2rad(15.0):
             return None, 0.0
+        self.last_step_scale = float(np.hypot(a, b))
+        self.last_step_similarity = np.vstack([M, [0.0, 0.0, 1.0]])
         cos_t, sin_t = np.cos(theta), np.sin(theta)   # scale locked to 1
         M_reg = np.eye(3, dtype=np.float64)
         M_reg[:2, :2] = [[cos_t, -sin_t], [sin_t, cos_t]]
@@ -1038,7 +1076,7 @@ class Stitcher:
         def new_segment(img, valid, pts, des, roi_gray, small):
             nonlocal seg, last_pts, last_des, last_roi_gray, prev_small, accum_dx, next_sift_trigger
             seg = {"keyframes": [img], "masks": [valid], "transforms": [np.eye(3)],
-                   "frames": [frame_idx]}
+                   "frames": [frame_idx], "lead_in": True, "first_is_lead_in": False}
             segments.append(seg)
             last_pts, last_des, last_roi_gray, prev_small = pts, des, roi_gray, small
             accum_dx, next_sift_trigger = 0.0, min_step * 0.95
@@ -1081,11 +1119,22 @@ class Stitcher:
                                 M_step, exact_dx, pts, des = M_fb, dx_fb, pts_fb, des_fb
 
                         candidate_M, candidate_label = None, "keyframe_selected"
+                        lead_in_step = False
                         template_dx = accum_dx
                         if M_step is not None:
                             is_forward = exact_dx * direction > 0
                             if is_forward and abs(exact_dx) >= min_step:
                                 candidate_M = M_step
+                                step_scale = self.last_step_scale
+                                if (
+                                    seg["lead_in"]
+                                    and step_scale is not None
+                                    and abs(step_scale - 1.0) > LEAD_IN_MAX_SCALE_CHANGE
+                                    and timestamp_ms < LEAD_IN_MAX_FRACTION * self.video_duration_ms
+                                ):
+                                    # Camera still approaching the pile: keep the scale.
+                                    candidate_M = self.last_step_similarity
+                                    lead_in_step = True
                             elif is_forward:
                                 accum_dx = exact_dx
                                 next_sift_trigger = min_step
@@ -1120,6 +1169,19 @@ class Stitcher:
                                 seg["masks"].append(valid_mask)
                                 seg["transforms"].append(seg["transforms"][-1] @ candidate_M)
                                 seg["frames"].append(frame_idx)
+                                if lead_in_step:
+                                    if seg["first_is_lead_in"]:
+                                        # keep only the first keyframe and the newest one
+                                        for key in ("keyframes", "masks", "transforms", "frames"):
+                                            del seg[key][-2]
+                                    seg["first_is_lead_in"] = True
+                                    # Re-express the segment in the newest keyframe's frame:
+                                    # the first (farther) keyframe gets resized to its scale.
+                                    to_new = np.linalg.inv(seg["transforms"][-1])
+                                    seg["transforms"] = [to_new @ T for T in seg["transforms"]]
+                                    candidate_label += f"_lead_in(scale={self.last_step_scale:.3f})"
+                                else:
+                                    seg["lead_in"] = False
                                 if des is None or len(des) < 10:
                                     pts_fb, des_fb = self._legacy_detect(
                                         roi_gray, x1, y1, self.legacy_fallback_detector
@@ -1463,7 +1525,11 @@ class Stitcher:
             return int(round(0.5 * (idx[0] + idx[-1])))
         return int(round(np.clip(c, lo, hi)))
 
-    def stitch_strips(self, keyframes, transforms, keyframe_valid_masks=None):
+    def stitch_strips(self, keyframes, transforms, keyframe_valid_masks=None,
+                      first_is_lead_in=False):
+        """first_is_lead_in: keyframe 0 was taken while approaching the pile (lead-in). The
+        second keyframe then extends to its own frame edge and keyframe 0 only fills what
+        lies beyond it, so the parallax between the two never falls on the logs."""
         if len(keyframes) < 2:
             raise ValueError("Need at least 2 keyframes to stitch.")
         if keyframe_valid_masks is not None and len(keyframe_valid_masks) != len(keyframes):
@@ -1505,6 +1571,21 @@ class Stitcher:
             elif idx == n_frames - 1:
                 x_min, x_max = (x_min, w) if is_ltr else (0, x_max)
             bounds.append((x_min, x_max))
+
+        if first_is_lead_in and n_frames >= 2:
+            # Edge of keyframe 1's frame (on the side of keyframe 0) in keyframe 0 coordinates.
+            edge = 0.0 if is_ltr else float(w)
+            to_kf0 = np.linalg.inv(transforms[0]) @ transforms[1]
+            xs = (to_kf0 @ np.array([[edge, edge], [0.0, float(h)], [1.0, 1.0]]))[0]
+            seam_room = 3 * overlap_margin
+            if is_ltr:
+                x_max0 = int(np.clip(np.ceil(xs.max()) + seam_room, 1, w))
+                bounds[0] = (0, x_max0)
+                bounds[1] = (0, bounds[1][1])
+            else:
+                x_min0 = int(np.clip(np.floor(xs.min()) - seam_room, 0, w - 1))
+                bounds[0] = (x_min0, w)
+                bounds[1] = (bounds[1][0], w)
 
         all_corners = []
         for (x_min, x_max), T in zip(bounds, transforms):
@@ -1707,6 +1788,78 @@ class Stitcher:
         seg = f"_seg{index + 1}" if n_segments > 1 else ""
         return str(p.with_name(f"{p.stem}{seg}{suffix}{p.suffix}"))
 
+    # ------------------------------------------------------------------------------
+    # Full-resolution rendering
+    # ------------------------------------------------------------------------------
+    def _make_renderer(self):
+        """A Stitcher configured at the render width (same video, calibration and
+        orientation), used only to prepare the keyframes and stitch them. Returns self
+        when rendering at the processing width."""
+        native_w = self.native_size[0]
+        width = native_w if self.render_width is None else min(native_w, int(self.render_width))
+        if width <= 0:
+            return self
+        if width == self.resize_width:
+            return self
+        with contextlib.redirect_stdout(io.StringIO()):
+            renderer = Stitcher(
+                self.video_path,
+                sample_fps=self.sample_fps,
+                resize_width=width,
+                roi_y_range=self.roi_y_range,
+                roi_x_range=self.roi_x_range,
+                lock_scale=self.lock_scale,
+                orientation_path=self.orientation_path or False,
+                calibration_path=self.calibration_path or False,
+                direction=self.direction,
+                imu_offset_ms=self.imu_offset_ms,
+                reference_orientation=self.reference_orientation,
+                render_width=0,
+            )
+        renderer.warnings = []  # already reported by this instance
+        print(
+            f"Rendering at {renderer.virtual_size[0]}x{renderer.virtual_size[1]} "
+            f"(motion estimated at {self.virtual_size[0]}x{self.virtual_size[1]})"
+        )
+        return renderer
+
+    def _segments_for_renderer(self, segments, renderer):
+        """Re-reads the keyframes through the renderer and maps the transforms from the
+        processing image to the render image: T_render = S T S^-1, with S = K_r K_p^-1
+        (both virtual cameras share the same rotation)."""
+        S = renderer._virtual_camera_matrix @ np.linalg.inv(self._virtual_camera_matrix)
+        S_inv = np.linalg.inv(S)
+        wanted = {f for seg in segments for f in seg["frames"]}
+        frames = {}
+        cap = cv2.VideoCapture(self.video_path)
+        if not cap.isOpened():
+            raise IOError(f"Could not open video: {self.video_path}")
+        frame_idx, last = 0, max(wanted)
+        try:
+            while frame_idx <= last and cap.grab():
+                if frame_idx in wanted:
+                    ok, frame = cap.retrieve()
+                    if not ok:
+                        break
+                    timestamp_ms = cap.get(cv2.CAP_PROP_POS_MSEC)
+                    if not np.isfinite(timestamp_ms) or (timestamp_ms == 0.0 and frame_idx > 0):
+                        timestamp_ms = 1000.0 * frame_idx / self.video_fps
+                    frames[frame_idx] = renderer._prepare_frame(frame, timestamp_ms)
+                frame_idx += 1
+        finally:
+            cap.release()
+        missing = wanted - frames.keys()
+        if missing:
+            raise IOError(f"Could not re-read keyframes {sorted(missing)[:5]} at render size")
+        out = []
+        for seg in segments:
+            seg = dict(seg)
+            seg["keyframes"] = [frames[f][0] for f in seg["frames"]]
+            seg["masks"] = [frames[f][1] for f in seg["frames"]]
+            seg["transforms"] = [S @ T @ S_inv for T in seg["transforms"]]
+            out.append(seg)
+        return out
+
     def run(self, output_path=None, rectify=True, apply_crop=False, strips_path=None):
         """
         Stitches the video and returns a single image: the rectified one if `rectify`
@@ -1718,14 +1871,23 @@ class Stitcher:
         saves the strip geometry JSON.
         """
         segments = self.extract_and_align_keyframes()
+        renderer = self._make_renderer()
+        if renderer is not self:
+            segments = self._segments_for_renderer(segments, renderer)
         results = []
         n = len(segments)
         for i, seg in enumerate(segments):
-            stitched, mask = self.stitch_strips(seg["keyframes"], seg["transforms"], seg["masks"])
+            stitched, mask = renderer.stitch_strips(
+                seg["keyframes"], seg["transforms"], seg["masks"],
+                first_is_lead_in=seg.get("first_is_lead_in", False),
+            )
+            if renderer is not self:
+                self.warnings.extend(renderer.warnings)
+                renderer.warnings = []
             crop_offset = (0, 0)
             if apply_crop:
                 stitched, crop_offset = self.crop_valid_interior(stitched, mask)
-            strips = self.strip_geometry(stitched.shape, crop_offset)
+            strips = renderer.strip_geometry(stitched.shape, crop_offset)
             label = f"segment {i + 1}/{n}: " if n > 1 else ""
 
             rectified = None
