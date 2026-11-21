@@ -1,4 +1,4 @@
-from math import hypot, pi, sqrt
+from math import hypot, pi
 
 import cv2
 import numpy as np
@@ -109,17 +109,20 @@ class VolumeEstimator:
     def fit_circles(self, masks: list[NDArray[np.uint8]]) -> list[CircleBase]:
         circles = []
         for mask in masks:
-            mask = (mask > 0).astype(np.uint8)
-            moments = cv2.moments(mask)
-            area = moments["m00"]
-            if area <= 0.0:
+            binary_mask = (mask > 0).astype(np.uint8)
+            if not np.any(binary_mask):
                 continue
 
-            cx = moments["m10"] / area
-            cy = moments["m01"] / area
-            radius = sqrt(area / pi)
+            padded = np.pad(binary_mask, pad_width=1)
+            dist_map = cv2.distanceTransform(padded, cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
 
-            circles.append(CircleBase(cx=cx, cy=cy, radius=radius))
+            _, radius, _, (cx, cy) = cv2.minMaxLoc(dist_map)
+            if radius <= 0.0:
+                continue
+
+            circles.append(
+                CircleBase(cx=float(cx - 1), cy=float(cy - 1), radius=float(radius))
+            )
         return circles
 
     def estimate(
