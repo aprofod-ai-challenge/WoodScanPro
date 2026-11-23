@@ -15,15 +15,17 @@ class FitCirclesResponse(BaseModel):
     circles: list[CircleBase]
 
 
-class EstimateRequest(BaseModel):
+class FitContourRequest(BaseModel):
     circles: list[CircleBase]
     image_shape: tuple[int, int]
+
+
+class FitContourResponse(BaseModel):
+    contour: list[Point]
+
+
+class EstimateRequest(BaseModel):
+    circles: list[CircleBase]
+    contour: list[Point]
     measurement: DistanceMeasurement
     length: float
-
-
-class EstimateResponse(BaseModel):
-    circles: list[Circle]
-    contour: list[Point]
-    wood_volume: float
-    wood_volume_ratio: float
