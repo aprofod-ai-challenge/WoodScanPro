@@ -11,6 +11,7 @@ dependencies = [
   "pycocotools>=2.0.11",
   "pydantic>=2.14.3",
   "sahi[onnx]>=0.14.0",
+  "sqlmodel>=0.0.22",
   "ultralytics>=8.4.203",
 ]
 

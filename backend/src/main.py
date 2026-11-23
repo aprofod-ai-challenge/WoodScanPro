@@ -8,9 +8,12 @@ from typing import Annotated
 import cv2
 import numpy as np
 from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from numpy.typing import NDArray
 
+import cataste
+from db import init_db
 from schemas import (
     EstimateRequest,
     EstimateResponse,
@@ -23,6 +26,22 @@ from tiled_inference import TiledInference
 from volume_estimator import VolumeEstimator
 
 app = FastAPI()
+
+# CORS — il browser deve poter chiamare questi endpoint dalla webapp
+# anche quando viene aperta da file:// o da un localhost diverso.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Setup DB + cartelle data/ alla partenza.
+init_db()
+
+# Router per la gestione cataste (CRUD + orchestrator + SSE).
+app.include_router(cataste.router)
+
 model = TiledInference()
 predict_lock = threading.Lock()
 

@@ -1,0 +1,20 @@
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Modelli (artefatti locali, pesi scaricati)
+*.onnx
+*.pt
+*.pth
+
+# Dati persistenti del backend — tutto locale, non va in git
+backend/data/
+
+# Editor
+.vscode/
+.idea/
