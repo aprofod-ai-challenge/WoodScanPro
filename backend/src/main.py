@@ -13,14 +13,15 @@ from numpy.typing import NDArray
 
 from schemas import (
     EstimateRequest,
-    EstimateResponse,
     FitCirclesRequest,
     FitCirclesResponse,
+    FitContourRequest,
+    FitContourResponse,
     PredictResponse,
 )
 from stitcher import Stitcher
 from tiled_inference import TiledInference
-from volume_estimator import VolumeEstimator
+from volume_estimator import VolumeEstimate, VolumeEstimator
 
 app = FastAPI()
 model = TiledInference()
@@ -139,21 +140,24 @@ def fit_circles(body: FitCirclesRequest) -> FitCirclesResponse:
     return FitCirclesResponse(circles=result)
 
 
-@app.post("/estimate")
-def estimate(body: EstimateRequest) -> EstimateResponse:
+@app.post("/fit-contour")
+def fit_contour(request: FitContourRequest) -> FitContourResponse:
     estimator = VolumeEstimator()
+    try:
+        contour = estimator.fit_contour(request.circles, request.image_shape)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    return FitContourResponse(contour=contour)
 
-    height, width = body.image_shape
-    if height <= 0 or width <= 0:
-        raise HTTPException(
-            status_code=422,
-            detail="Image shape dimensions must be positive",
-        )
+
+@app.post("/estimate")
+def estimate(body: EstimateRequest) -> VolumeEstimate:
+    estimator = VolumeEstimator()
 
     try:
         result = estimator.estimate(
             circles=body.circles,
-            image_shape=body.image_shape,
+            contour=body.contour,
             measurement=body.measurement,
             length=body.length,
         )
@@ -163,9 +167,4 @@ def estimate(body: EstimateRequest) -> EstimateResponse:
             detail=str(exc),
         ) from exc
 
-    return EstimateResponse(
-        circles=result.circles,
-        contour=result.contour,
-        wood_volume=result.wood_volume,
-        wood_volume_ratio=result.wood_volume_ratio,
-    )
+    return result

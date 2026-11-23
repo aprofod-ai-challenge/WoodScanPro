@@ -31,7 +31,6 @@ class DistanceMeasurement(BaseModel):
 
 class VolumeEstimate(BaseModel):
     circles: list[Circle]
-    contour: list[Point]
     wood_volume: float
     wood_volume_ratio: float
     mean_log_volume: float
@@ -71,34 +70,6 @@ class VolumeEstimator:
 
         return circles_with_area, wood_volume
 
-    def __calculate_contour(self, circles, image_shape):
-        mask = np.zeros(image_shape, dtype=np.uint8)
-        for c in circles:
-            cv2.circle(mask, (round(c.cx), round(c.cy)), round(c.radius), 1, -1)
-
-        median_diameter_px = float(np.median([2.0 * c.radius for c in circles]))
-        kernel_px = max(3, round(median_diameter_px * 1.4))
-        if kernel_px % 2 == 0:
-            kernel_px += 1
-
-        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_px, kernel_px))
-
-        closed_mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel, iterations=1)
-
-        contours = cv2.findContours(
-            closed_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE
-        )[0]
-
-        if not contours:
-            raise ValueError("No contours found in the combined mask")
-
-        contour = max(contours, key=cv2.contourArea)
-        contour_area = cv2.contourArea(contour)
-
-        pts = contour.reshape(-1, 2)
-        contour_points = [Point(x=int(x), y=int(y)) for x, y in pts]
-        return contour_points, contour_area
-
     def __calculate_wood_volume_ratio(
         self, contour_area, meters_per_pixel, length, wood_volume
     ):
@@ -125,15 +96,54 @@ class VolumeEstimator:
             )
         return circles
 
+    def fit_contour(
+        self, circles: list[CircleBase], image_shape: tuple[int, int]
+    ) -> list[Point]:
+        if not circles:
+            raise ValueError("Circles list cannot be empty")
+
+        height, width = image_shape
+        if height <= 0 or width <= 0:
+            raise ValueError("Image shape dimensions must be positive")
+
+        mask = np.zeros(image_shape, dtype=np.uint8)
+        for c in circles:
+            cv2.circle(mask, (round(c.cx), round(c.cy)), round(c.radius), 1, -1)
+
+        median_diameter_px = float(np.median([2.0 * c.radius for c in circles]))
+        kernel_px = max(3, round(median_diameter_px * 1.4))
+        if kernel_px % 2 == 0:
+            kernel_px += 1
+
+        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_px, kernel_px))
+        closed_mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel, iterations=1)
+
+        contours = cv2.findContours(
+            closed_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE
+        )[0]
+
+        if not contours:
+            raise ValueError("No contours found in the combined mask")
+
+        contour = max(contours, key=cv2.contourArea)
+        pts = contour.reshape(-1, 2)
+        return [Point(x=int(x), y=int(y)) for x, y in pts]
+
     def estimate(
         self,
         circles: list[CircleBase],
-        image_shape: tuple[int, int],
+        contour: list[Point],
         measurement: DistanceMeasurement,
         length: float,
     ) -> VolumeEstimate:
         if length <= 0:
             raise ValueError("Log length must be positive")
+
+        if not contour or len(contour) < 3:
+            raise ValueError("Contour must contain at least 3 points")
+
+        if not circles:
+            raise ValueError("Circles list cannot be empty")
 
         meters_per_pixel = self.__calculate_meters_per_pixel(measurement)
 
@@ -141,7 +151,9 @@ class VolumeEstimator:
             circles, meters_per_pixel, length
         )
 
-        contour, contour_area = self.__calculate_contour(estimated_circles, image_shape)
+        contour_area = cv2.contourArea(
+            np.array([[p.x, p.y] for p in contour], dtype=np.int32)
+        )
 
         wood_volume_ratio = self.__calculate_wood_volume_ratio(
             contour_area, meters_per_pixel, length, wood_volume
@@ -151,7 +163,6 @@ class VolumeEstimator:
 
         return VolumeEstimate(
             circles=estimated_circles,
-            contour=contour,
             wood_volume=wood_volume,
             wood_volume_ratio=wood_volume_ratio,
             mean_log_volume=mean_log_volume,
