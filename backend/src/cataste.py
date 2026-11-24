@@ -522,12 +522,16 @@ def confirm(
         raise HTTPException(400, "Missing reference measurement")
 
     circles = circles_from_json(json.loads(c.circles_json))
+    # Usa il contour salvato (eventualmente modificato dall'operatore),
+    # fallback: lascia che estimate_volume lo ricalcoli dai cerchi.
+    contour_data = json.loads(c.contour_json) if c.contour_json else None
     try:
         result = estimate_volume(
             circles=circles,
             image_shape=(c.stitched_height, c.stitched_width),
             measurement=measurement,
             length=c.lunghezza_tronchi,
+            contour=contour_data,
         )
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc

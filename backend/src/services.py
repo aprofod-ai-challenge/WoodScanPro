@@ -65,39 +65,30 @@ def compute_contour(
     circles: list[CircleBase], image_shape: tuple[int, int]
 ) -> list[tuple[int, int]]:
     """
-    Calcola il bordo esterno della catasta dai cerchi (morph close + findContours)
-    e ne restituisce una versione semplificata (Douglas-Peucker, epsilon
-    proporzionale al diametro mediano).
+    Calcola il bordo esterno della catasta dai cerchi usando il metodo
+    pubblico `VolumeEstimator.fit_contour` e applica una semplificazione
+    molto leggera (Douglas-Peucker, epsilon piccolo) per avere ~300 punti
+    ben distribuiti — bordo visivamente identico, editabile con un handle
+    per punto nel frontend.
 
     Ritorna [(x, y), ...].
     """
     if not circles:
         return []
 
-    mask = np.zeros(image_shape, dtype=np.uint8)
-    for c in circles:
-        cv2.circle(mask, (round(c.cx), round(c.cy)), round(c.radius), 1, -1)
-
-    median_diameter_px = float(np.median([2.0 * c.radius for c in circles]))
-    kernel_px = max(3, round(median_diameter_px * 1.4))
-    if kernel_px % 2 == 0:
-        kernel_px += 1
-
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_px, kernel_px))
-    closed = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel, iterations=1)
-
-    contours = cv2.findContours(closed, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0]
-    if not contours:
+    estimator = VolumeEstimator()
+    try:
+        points = estimator.fit_contour(circles, image_shape)
+    except ValueError:
+        return []
+    if not points:
         return []
 
-    contour = max(contours, key=cv2.contourArea)
-
-    # Semplifica con Douglas-Peucker: ~25-40 vertici su catasta tipica,
-    # facili da editare a mano.
-    epsilon = median_diameter_px * 0.25
-    simplified = cv2.approxPolyDP(contour, epsilon, closed=True)
-    pts = simplified.reshape(-1, 2)
-    return [(int(x), int(y)) for x, y in pts]
+    raw = np.array([[p.x, p.y] for p in points], dtype=np.int32).reshape(-1, 1, 2)
+    # Semplificazione fissa a 2px: il bordo risulta visivamente identico
+    # ma passa da ~10k a qualche centinaio di punti (facile da editare).
+    simplified = cv2.approxPolyDP(raw, epsilon=2.0, closed=True).reshape(-1, 2)
+    return [(int(x), int(y)) for x, y in simplified]
 
 
 def estimate_volume(
@@ -105,15 +96,29 @@ def estimate_volume(
     image_shape: tuple[int, int],
     measurement: DistanceMeasurement,
     length: float,
+    contour: "list | None" = None,
 ) -> VolumeEstimate:
     """
     Dati i cerchi finali (confermati dall'operatore) + un riferimento
-    metrico + la lunghezza media dei tronchi, calcola il volume.
+    metrico + la lunghezza media dei tronchi + il bordo esterno, calcola
+    il volume. Se `contour` non viene passato, lo calcoliamo dai cerchi.
+
+    `contour` è una lista di `Point` oppure di tuple `(x, y)`.
     """
+    from volume_estimator import Point
     estimator = VolumeEstimator()
+
+    if contour is None:
+        contour_pts = estimator.fit_contour(circles, image_shape)
+    else:
+        contour_pts = [
+            p if isinstance(p, Point) else Point(x=int(p[0]), y=int(p[1]))
+            for p in contour
+        ]
+
     return estimator.estimate(
         circles=circles,
-        image_shape=image_shape,
+        contour=contour_pts,
         measurement=measurement,
         length=length,
     )
