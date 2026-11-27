@@ -210,6 +210,62 @@ def circles_from_json(data: list[dict]) -> list[CircleBase]:
 
 
 # ------------------------------------------------------------------
+# Inferenza completa su una singola immagine
+# ------------------------------------------------------------------
+
+class InferenceResult(dict):
+    """Chiavi: circles_data, contour_full, contour_pts, contour_indices."""
+
+
+def infer_image(
+    image: NDArray[np.uint8],
+    *,
+    predict_progress=None,
+    circle_progress=None,
+) -> InferenceResult:
+    """
+    Pipeline completa di inferenza su una singola immagine gia' pronta
+    (stitched da video oppure foto diretta):
+      predict SAHI -> fit_circles -> compute_full_contour -> simplify.
+
+    Ritorna dict con:
+      - circles_data: list[dict] serializzabile in circles_json
+      - contour_full: list[(x, y)] vertici completi del bordo (puo' essere vuoto)
+      - contour_pts: list[(x, y)] ~150 maniglie per l'editor
+      - contour_indices: list[int] indici delle maniglie nel contour_full
+
+    I callback di progresso sono opzionali:
+      - predict_progress(current, total) durante le tile SAHI
+      - circle_progress(current, total) durante il fit dei cerchi
+
+    Se il calcolo del contorno fallisce (succede raramente con pochi
+    cerchi degenere), ritorniamo i cerchi comunque e tre liste vuote
+    per il bordo: lo stato della catasta resta utilizzabile dall'editor.
+    """
+    h, w = image.shape[:2]
+    predictions = predict_masks_with_confidence(image, progress_callback=predict_progress)
+    masks = [mask for mask, _ in predictions]
+    confidences = [score for _, score in predictions]
+    circles = fit_circles(masks, confidences, progress_callback=circle_progress)
+    circles_data = circles_to_json(circles)
+
+    try:
+        contour_full = compute_full_contour(circles, image_shape=(h, w))
+        contour_pts, contour_indices = simplify_contour_with_indices(contour_full)
+    except Exception:
+        contour_full = []
+        contour_pts = []
+        contour_indices = []
+
+    return InferenceResult(
+        circles_data=circles_data,
+        contour_full=contour_full,
+        contour_pts=contour_pts,
+        contour_indices=contour_indices,
+    )
+
+
+# ------------------------------------------------------------------
 # Thumbnail (primo frame del video)
 # ------------------------------------------------------------------
 

@@ -29,7 +29,6 @@ import asyncio
 import json
 import logging
 import shutil
-import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
@@ -60,13 +59,12 @@ from db import (
 )
 from services import (
     circles_from_json,
-    circles_to_json,
     compute_full_contour,
     estimate_volume,
     extract_first_frame,
     fit_circles,
+    infer_image,
     map_contour_handles_to_indices,
-    predict_masks,
     predict_masks_with_confidence,
     simplify_contour_with_indices,
     stitch_video,
@@ -573,31 +571,16 @@ async def upload_debug_image(
     except Exception as exc:  # noqa: BLE001
         log.warning("Thumbnail (debug) failed for %s: %s", catasta.id, exc)
 
-    # 3. Predict + fit-circles. Il thread lock dentro predict_masks_with_confidence
-    #    serializza chiamate concorrenti: il modello non è thread-safe.
+    # 3. Inferenza (predict + fit-circles + contour) sincrona.
+    #    Il thread lock dentro infer_image serializza chiamate concorrenti.
     try:
-        predictions = predict_masks_with_confidence(img)
-        masks = [m for m, _ in predictions]
-        confidences = [c for _, c in predictions]
-        circles = fit_circles(masks, confidences)
-        circles_data = circles_to_json(circles)
-
-        # 4. Contorno da cerchi (per editor): completo + handles.
-        try:
-            contour_full_pts = compute_full_contour(circles, image_shape=(h, w))
-            contour_pts, contour_indices = simplify_contour_with_indices(contour_full_pts)
-        except Exception as exc:  # noqa: BLE001
-            log.warning("contour (debug) failed for %s: %s", catasta.id, exc)
-            contour_full_pts = []
-            contour_pts = []
-            contour_indices = []
-
-        catasta.circles_json = json.dumps(circles_data)
-        catasta.tronchi_count = len(circles_data)
-        catasta.contour_json = json.dumps(contour_pts) if contour_pts else None
-        catasta.contour_full_json = json.dumps(contour_full_pts) if contour_full_pts else None
+        result = infer_image(img)
+        catasta.circles_json = json.dumps(result["circles_data"])
+        catasta.tronchi_count = len(result["circles_data"])
+        catasta.contour_json = json.dumps(result["contour_pts"]) if result["contour_pts"] else None
+        catasta.contour_full_json = json.dumps(result["contour_full"]) if result["contour_full"] else None
         catasta.contour_handle_indices_json = (
-            json.dumps(contour_indices) if contour_indices else None
+            json.dumps(result["contour_indices"]) if result["contour_indices"] else None
         )
         catasta.contour_manual = False
         catasta.stato = StatoCatasta.ready_to_review
@@ -767,47 +750,33 @@ def _run_pipeline(catasta_id: str) -> None:
             )
             _set_progress(25, ProgressPhase.predicting, "Riconoscimento dei tronchi")
 
-            # --- Predict ---
+            # --- Inferenza (predict + fit-circles + contour) ---
             def _prediction_progress(current: int, total: int) -> None:
                 fraction = current / max(1, total)
                 _set_progress(25 + 50 * fraction, ProgressPhase.predicting, "Riconoscimento dei tronchi")
 
-            predictions = predict_masks_with_confidence(stitched, progress_callback=_prediction_progress)
-            masks = [mask for mask, _ in predictions]
-            confidences = [confidence for _, confidence in predictions]
-
-            _set_progress(75, ProgressPhase.predicting, "Riconoscimento dei tronchi")
-
-            # --- Fit circles ---
             def _circle_progress(current: int, total: int) -> None:
                 fraction = current / max(1, total)
                 _set_progress(75 + 15 * fraction, ProgressPhase.predicting, "Riconoscimento dei tronchi")
 
-            circles = fit_circles(masks, confidences, progress_callback=_circle_progress)
-            circles_data = circles_to_json(circles)
+            result = infer_image(
+                stitched,
+                predict_progress=_prediction_progress,
+                circle_progress=_circle_progress,
+            )
 
             _set_progress(90, ProgressPhase.fitting_circles, "Preparazione dell’immagine")
-
-            # Manteniamo il contorno completo per le metriche backend e una
-            # copia semplificata (~150 punti) per l'editor.
-            try:
-                contour_full_pts = compute_full_contour(circles, image_shape=(h, w))
-                contour_pts, contour_indices = simplify_contour_with_indices(contour_full_pts)
-            except Exception as exc:  # noqa: BLE001
-                log.warning("contour auto failed for %s: %s", catasta_id, exc)
-                contour_full_pts = []
-                contour_pts = []
-                contour_indices = []
-
             _set_progress(95, ProgressPhase.fitting_circles, "Preparazione del risultato")
 
             _save(
                 session, c,
-                circles_json=json.dumps(circles_data),
-                tronchi_count=len(circles_data),
-                contour_json=json.dumps(contour_pts) if contour_pts else None,
-                contour_full_json=json.dumps(contour_full_pts) if contour_full_pts else None,
-                contour_handle_indices_json=json.dumps(contour_indices) if contour_indices else None,
+                circles_json=json.dumps(result["circles_data"]),
+                tronchi_count=len(result["circles_data"]),
+                contour_json=json.dumps(result["contour_pts"]) if result["contour_pts"] else None,
+                contour_full_json=json.dumps(result["contour_full"]) if result["contour_full"] else None,
+                contour_handle_indices_json=(
+                    json.dumps(result["contour_indices"]) if result["contour_indices"] else None
+                ),
                 contour_manual=False,
                 stato=StatoCatasta.ready_to_review,
                 progress_phase=ProgressPhase.done,
