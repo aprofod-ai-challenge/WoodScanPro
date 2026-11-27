@@ -9,7 +9,7 @@ import cv2
 import numpy as np
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import RedirectResponse, Response
 from numpy.typing import NDArray
 
 import cataste
@@ -45,6 +45,12 @@ app.include_router(cataste.router)
 
 model = TiledInference()
 predict_lock = threading.Lock()
+
+
+@app.get("/", include_in_schema=False)
+def api_home():
+    """La radice dell'API porta alla documentazione interattiva."""
+    return RedirectResponse(url="/docs")
 
 
 @app.post(path="/stitch")
