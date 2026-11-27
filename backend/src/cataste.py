@@ -64,7 +64,6 @@ from services import (
     extract_first_frame,
     fit_circles,
     infer_image,
-    map_contour_handles_to_indices,
     predict_masks_with_confidence,
     simplify_contour_with_indices,
     stitch_video,
@@ -245,31 +244,9 @@ def get_catasta(catasta_id: str, session: Session = Depends(get_session)):
     c = session.get(Catasta, catasta_id)
     if not c:
         raise HTTPException(404, "Catasta not found")
-    # Backfill per cataste elaborate prima di separare il contorno completo
-    # dalle maniglie editabili.
-    if (not c.contour_full_json or not c.contour_handle_indices_json) and c.circles_json and c.stitched_width and c.stitched_height:
-        try:
-            circles = circles_from_json(json.loads(c.circles_json))
-            full = json.loads(c.contour_full_json) if c.contour_full_json else compute_full_contour(
-                circles, image_shape=(c.stitched_height, c.stitched_width)
-            )
-            handles = json.loads(c.contour_json) if c.contour_json else []
-            if not handles and full:
-                handles, indices = simplify_contour_with_indices(full)
-                c.contour_json = json.dumps(handles)
-            else:
-                _, indices = simplify_contour_with_indices(full)
-                if handles:
-                    # Keep the existing editable points and map them to the
-                    # closest full-contour vertices in their cyclic order.
-                    indices = map_contour_handles_to_indices(full, handles)
-            c.contour_full_json = json.dumps(full) if full else None
-            c.contour_handle_indices_json = json.dumps(indices) if indices else None
-            session.add(c)
-            session.commit()
-            session.refresh(c)
-        except Exception as exc:  # noqa: BLE001
-            log.warning("contour backfill failed for %s: %s", catasta_id, exc)
+    # Nota: le cataste elaborate prima della separazione contour completo
+    # vs handles vanno migrate una volta sola con
+    # scripts/migrate_2026_11_contour_split.py (non piu' lazy a ogni GET).
     return CatastaEditorRead.from_orm_row(c)
 
 

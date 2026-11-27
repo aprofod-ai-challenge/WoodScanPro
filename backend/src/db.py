@@ -10,7 +10,6 @@ connection string.
 from __future__ import annotations
 
 import enum
-import json
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -152,6 +151,10 @@ def init_db() -> None:
     Applica anche soft-migration minimali: se la tabella `catasta` esiste
     già da una versione precedente senza qualche colonna, la aggiunge via
     ALTER TABLE invece di richiedere di cancellare il DB.
+
+    I backfill dei dati derivati (volumi carri, contorno split) sono
+    script separati in `backend/scripts/migrate_*.py`: `init_db` tocca
+    solo lo schema, non i valori.
     """
     DATA_DIR.mkdir(exist_ok=True)
     (DATA_DIR / "videos").mkdir(exist_ok=True)
@@ -182,45 +185,6 @@ def init_db() -> None:
         for col, coltype in pending.items():
             if col not in existing:
                 conn.execute(text(f"ALTER TABLE catasta ADD COLUMN {col} {coltype}"))
-
-        # Backfill delle cataste confermate: volume_m3 include già la
-        # correzione dei carri, mentre il rapporto pieni/vuoti descrive i
-        # tronchi visibili. Ricaviamo i valori senza/con carri coerenti.
-        saved = conn.execute(text(
-            "SELECT id, volume_m3, volume_m3_senza_carri, volume_steri, "
-            "volume_steri_con_carri, pieni_vuoti_ratio, circles_json, n_carri "
-            "FROM catasta WHERE volume_m3 IS NOT NULL "
-            "AND (volume_m3_senza_carri IS NULL OR volume_steri IS NULL "
-            "OR volume_steri_con_carri IS NULL)"
-        )).fetchall()
-        for row in saved:
-            try:
-                visible_count = len(json.loads(row.circles_json or "[]"))
-                if visible_count <= 0:
-                    continue
-                visible_volume = row.volume_m3_senza_carri
-                if visible_volume is None:
-                    visible_volume = row.volume_m3 / (
-                        1 + (row.n_carri or 0) / visible_count
-                    )
-                fill_ratio = row.pieni_vuoti_ratio
-                visible_steri = row.volume_steri
-                if visible_steri is None and fill_ratio and fill_ratio > 0:
-                    visible_steri = visible_volume / fill_ratio
-                total_steri = row.volume_steri_con_carri
-                if total_steri is None and visible_steri is not None and visible_volume > 0:
-                    total_steri = visible_steri * row.volume_m3 / visible_volume
-                conn.execute(
-                    text("UPDATE catasta SET "
-                         "volume_m3_senza_carri = COALESCE(volume_m3_senza_carri, :m3_visible), "
-                         "volume_steri = COALESCE(volume_steri, :steri_visible), "
-                         "volume_steri_con_carri = COALESCE(volume_steri_con_carri, :steri_total) "
-                         "WHERE id = :id"),
-                    {"m3_visible": visible_volume, "steri_visible": visible_steri,
-                     "steri_total": total_steri, "id": row.id},
-                )
-            except (TypeError, ValueError, ZeroDivisionError):
-                continue
 
 
 def get_session() -> Session:
