@@ -13,8 +13,11 @@ from volume_estimator import DistanceMeasurement
 class CatastaRead(BaseModel):
     id: str
     stato: StatoCatasta
+    # "local" = record SQLite, "cloudflare" = scansione virtuale non ancora importata.
+    source: str = "local"
     codice: str
     zona: Optional[str]
+    codice_cloudflare: Optional[str] = None
     specie: Optional[str]
     categoria: Optional[Categoria]
     assortimento: Optional[str]
@@ -57,8 +60,10 @@ class CatastaRead(BaseModel):
         return cls(
             id=c.id,
             stato=c.stato,
+            source="local",
             codice=c.codice,
             zona=c.zona,
+            codice_cloudflare=c.codice_cloudflare,
             specie=c.specie,
             categoria=c.categoria,
             assortimento=c.assortimento,

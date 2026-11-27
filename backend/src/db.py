@@ -44,6 +44,9 @@ class Catasta(SQLModel, table=True):
 
     codice: str = Field(index=True)
     zona: Optional[str] = Field(default=None, index=True)
+    # Codice della scansione sorgente sulla tabella Cloudflare `scansioni`
+    # (null = catasta creata localmente, senza import).
+    codice_cloudflare: Optional[str] = Field(default=None, index=True)
 
     specie: Optional[str] = None
     categoria: Optional[Categoria] = None
@@ -135,6 +138,7 @@ def init_db() -> None:
         "scheda_dati_json": "TEXT",
         "assortimento": "TEXT",
         "categoria_scheda": "TEXT",
+        "codice_cloudflare": "TEXT",
     }
     with _engine.begin() as conn:
         rows = conn.execute(text("PRAGMA table_info(catasta)")).fetchall()
