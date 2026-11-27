@@ -5,6 +5,8 @@ import json
 import logging
 import math
 import shutil
+import tarfile
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -22,8 +24,10 @@ from fastapi import (
     UploadFile,
 )
 from fastapi.responses import FileResponse, Response, StreamingResponse
+from pydantic import BaseModel
 from sqlmodel import Session, select
 
+import cloudflare
 from db import (
     Catasta,
     Categoria,
@@ -53,6 +57,57 @@ router = APIRouter(prefix="/cataste", tags=["cataste"])
 DATA_DIR = Path("data")
 
 
+def _parse_cloudflare_date(raw: str) -> datetime:
+    # Il worker SQL ritorna "yyyy-MM-dd HH:mm:ss" senza timezone.
+    try:
+        return datetime.strptime(raw, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+    except Exception:
+        return datetime.now(timezone.utc)
+
+
+def _cloudflare_virtual(scan: dict) -> CatastaRead:
+    code = scan["id"]
+    return CatastaRead(
+        id=f"cf:{code}",
+        stato=StatoCatasta.uploaded,
+        source="cloudflare",
+        codice=code,
+        zona=None,
+        codice_cloudflare=code,
+        specie=None,
+        categoria=None,
+        assortimento=None,
+        categoria_scheda=None,
+        note=None,
+        lunghezza_tronchi=4.0,
+        n_carri=0,
+        scheda_dati=None,
+        created_at=_parse_cloudflare_date(scan.get("data", "")),
+        processed_at=None,
+        confirmed_at=None,
+        has_video=False,
+        has_thumbnail=False,
+        has_stitched=False,
+        circles=[],
+        stitched_width=None,
+        stitched_height=None,
+        reference_measurement=None,
+        contour=[],
+        contour_manual=False,
+        tronchi_count=None,
+        volume_m3_con_carri=None,
+        volume_m3_senza_carri=None,
+        volume_steri_con_carri=None,
+        volume_steri_senza_carri=None,
+        diametro_medio_cm=None,
+        pieni_vuoti_ratio=None,
+        progress_phase=ProgressPhase.idle,
+        progress_percent=0,
+        progress_message=None,
+        error_message=None,
+    )
+
+
 @router.get("", response_model=list[CatastaRead])
 def list_cataste(
     stato: Optional[list[StatoCatasta]] = Query(None),
@@ -72,7 +127,25 @@ def list_cataste(
         q = q.where(Catasta.specie == specie)
     q = q.order_by(Catasta.created_at.desc())
     rows = session.exec(q).all()
-    return [CatastaRead.from_orm_row(c) for c in rows]
+    local = [CatastaRead.from_orm_row(c) for c in rows]
+
+    # Aggiunge le scansioni su Cloudflare non ancora importate, come record
+    # virtuali con source="cloudflare". Se Cloudflare e' irraggiungibile la
+    # home mostra comunque le cataste locali.
+    if stato is None or StatoCatasta.uploaded in stato:
+        try:
+            imported = {c.codice_cloudflare for c in rows if c.codice_cloudflare}
+            virtuali = [
+                _cloudflare_virtual(s)
+                for s in cloudflare.list_scansioni()
+                if s.get("id") and s["id"] not in imported
+            ]
+        except cloudflare.CloudflareError as exc:
+            log.warning("list_scansioni Cloudflare fallita: %s", exc)
+            virtuali = []
+        return sorted(local + virtuali, key=lambda c: c.created_at, reverse=True)
+
+    return local
 
 
 @router.get("/{catasta_id}", response_model=CatastaEditorRead)
@@ -107,6 +180,84 @@ def delete_catasta(catasta_id: str, session: Session = Depends(get_session)):
         except OSError:
             log.exception("Impossibile eliminare il file della catasta %s: %s", catasta_id, path)
     return Response(status_code=204)
+
+
+class ImportFromCloudflareRequest(BaseModel):
+    codice: str
+
+
+@router.post("/import-from-cloudflare", response_model=CatastaRead, status_code=201)
+def import_from_cloudflare(
+    body: ImportFromCloudflareRequest,
+    session: Session = Depends(get_session),
+):
+    """Scarica il tar di una scansione da R2 e crea la Catasta locale.
+
+    Non lancia la pipeline: il frontend chiama /process subito dopo, come
+    per un upload normale.
+    """
+    code = body.codice
+    existing = session.exec(
+        select(Catasta).where(Catasta.codice_cloudflare == code)
+    ).first()
+    if existing:
+        return CatastaRead.from_orm_row(existing)
+
+    scans = {s["id"]: s for s in cloudflare.list_scansioni()}
+    if code not in scans:
+        raise HTTPException(404, f"Scansione {code} non trovata su Cloudflare")
+    archivio = scans[code].get("archivio") or f"{code}.tar"
+
+    catasta = Catasta(codice=code, codice_cloudflare=code)
+    video_path = DATA_DIR / "videos" / f"{catasta.id}.mp4"
+    thumb_path = DATA_DIR / "thumbnails" / f"{catasta.id}.jpg"
+    calibration_path = DATA_DIR / "videos" / f"{catasta.id}.calibration.json"
+    orientation_path = DATA_DIR / "videos" / f"{catasta.id}.orientation.json"
+
+    with tempfile.NamedTemporaryFile(suffix=".tar", delete=False) as tmp:
+        tar_path = Path(tmp.name)
+    try:
+        cloudflare.download_archivio(archivio, tar_path)
+        with tarfile.open(tar_path, "r") as tar:
+            for member in tar.getmembers():
+                name = Path(member.name).name
+                if name.endswith(".mp4"):
+                    dest = video_path
+                elif name.endswith(".orientation.json"):
+                    dest = orientation_path
+                elif name.endswith("-calibration.json") or name.endswith(".calibration.json"):
+                    dest = calibration_path
+                else:
+                    continue
+                src = tar.extractfile(member)
+                if src is None:
+                    continue
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                with dest.open("wb") as f:
+                    shutil.copyfileobj(src, f)
+    except cloudflare.CloudflareError as exc:
+        raise HTTPException(502, f"Download da Cloudflare fallito: {exc}") from exc
+    except tarfile.TarError as exc:
+        raise HTTPException(502, f"Archivio non leggibile: {exc}") from exc
+    finally:
+        tar_path.unlink(missing_ok=True)
+
+    if not video_path.exists():
+        raise HTTPException(502, "Nel tar non c'e' un video")
+    catasta.video_filename = video_path.name
+
+    try:
+        frame = extract_first_frame(video_path)
+        if frame is not None:
+            cv2.imwrite(str(thumb_path), frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
+            catasta.thumbnail_filename = thumb_path.name
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Thumbnail extraction failed for %s: %s", catasta.id, exc)
+
+    session.add(catasta)
+    session.commit()
+    session.refresh(catasta)
+    return CatastaRead.from_orm_row(catasta)
 
 
 @router.post("", response_model=CatastaRead, status_code=201)
