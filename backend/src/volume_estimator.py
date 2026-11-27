@@ -15,6 +15,7 @@ class CircleBase(BaseModel):
     cx: float
     cy: float
     radius: float
+    confidence: float | None = None
 
 
 class Circle(CircleBase):
@@ -32,6 +33,7 @@ class DistanceMeasurement(BaseModel):
 class VolumeEstimate(BaseModel):
     circles: list[Circle]
     wood_volume: float
+    volume_steri: float
     wood_volume_ratio: float
     mean_log_volume: float
 
@@ -77,11 +79,16 @@ class VolumeEstimator:
         wood_volume_ratio = wood_volume / contour_volume
         return wood_volume_ratio
 
-    def fit_circles(self, masks: list[NDArray[np.uint8]]) -> list[CircleBase]:
+    def fit_circles(
+        self, masks: list[NDArray[np.uint8]], confidences: list[float] | None = None,
+        progress_callback=None,
+    ) -> list[CircleBase]:
         circles = []
-        for mask in masks:
+        for index, mask in enumerate(masks):
             binary_mask = (mask > 0).astype(np.uint8)
             if not np.any(binary_mask):
+                if progress_callback:
+                    progress_callback(index + 1, len(masks))
                 continue
 
             padded = np.pad(binary_mask, pad_width=1)
@@ -89,11 +96,18 @@ class VolumeEstimator:
 
             _, radius, _, (cx, cy) = cv2.minMaxLoc(dist_map)
             if radius <= 0.0:
+                if progress_callback:
+                    progress_callback(index + 1, len(masks))
                 continue
 
             circles.append(
-                CircleBase(cx=float(cx - 1), cy=float(cy - 1), radius=float(radius))
+                CircleBase(
+                    cx=float(cx - 1), cy=float(cy - 1), radius=float(radius),
+                    confidence=confidences[index] if confidences and index < len(confidences) else None,
+                )
             )
+            if progress_callback:
+                progress_callback(index + 1, len(masks))
         return circles
 
     def fit_contour(
@@ -154,6 +168,10 @@ class VolumeEstimator:
         contour_area = cv2.contourArea(
             np.array([[p.x, p.y] for p in contour], dtype=np.int32)
         )
+        # Volume apparente della catasta: involucro del contorno per la
+        # lunghezza dei tronchi. Numericamente equivale ai metri steri
+        # accatastati (include i vuoti tra i tronchi).
+        volume_steri = contour_area * meters_per_pixel**2 * length
 
         wood_volume_ratio = self.__calculate_wood_volume_ratio(
             contour_area, meters_per_pixel, length, wood_volume
@@ -164,6 +182,7 @@ class VolumeEstimator:
         return VolumeEstimate(
             circles=estimated_circles,
             wood_volume=wood_volume,
+            volume_steri=volume_steri,
             wood_volume_ratio=wood_volume_ratio,
             mean_log_volume=mean_log_volume,
         )

@@ -149,6 +149,7 @@ class Stitcher:
                 )
             self.video_fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
             frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+            self.video_frame_count = frame_count
             self.video_duration_ms = 1000.0 * frame_count / self.video_fps
 
             if direction in (1, "1", "ltr", "left-to-right", "right"):
@@ -1221,6 +1222,7 @@ class Stitcher:
                     "segment": len(segments),
                 })
             frame_idx += 1
+            self._report_progress(0.65 * frame_idx / max(1, self.video_frame_count))
 
         cap.release()
         self._debug_log(
@@ -1291,6 +1293,7 @@ class Stitcher:
                 break
             if frame_idx % check_interval != 0:
                 frame_idx += 1
+                self._report_progress(0.65 * frame_idx / max(1, self.video_frame_count))
                 continue
             ret, frame = cap.retrieve()
             if not ret:
@@ -1394,6 +1397,7 @@ class Stitcher:
                 self._debug_write("rois", f"roi_{frame_idx:06d}.jpg", roi_view)
             debug_rows.append(row)
             frame_idx += 1
+            self._report_progress(0.65 * frame_idx / max(1, self.video_frame_count))
 
         cap.release()
         # Commit a trailing candidate so the end of the pile is not lost.
@@ -1431,6 +1435,16 @@ class Stitcher:
         if len(kept) > 1:
             self._warn(f"output split into {len(kept)} segments")
         return kept
+
+    def _report_progress(self, fraction):
+        state = getattr(self, "_progress_state", None)
+        callback = getattr(self, "_progress_callback", None)
+        if state is None or callback is None:
+            return
+        fraction = max(state["fraction"], min(1.0, max(0.0, float(fraction))))
+        if fraction > state["fraction"]:
+            state["fraction"] = fraction
+            callback(fraction)
 
     # ------------------------------------------------------------------------------
     # Stitching
@@ -1612,6 +1626,12 @@ class Stitcher:
         cum_dx_corr, cum_dy_corr = 0.0, 0.0
         self._debug_write("canvas", "canvas_0000_initial.png", canvas)
 
+        def report_keyframe_done():
+            self._rendered_keyframes = getattr(self, "_rendered_keyframes", 0) + 1
+            total = getattr(self, "_total_render_keyframes", len(keyframes))
+            fraction = self._rendered_keyframes / max(1, total)
+            self._report_progress(0.75 + 0.23 * fraction)
+
         for idx, (frame, T) in enumerate(zip(keyframes, transforms)):
             T_final = (offset_M @ T)[:2].copy()
             T_final[0, 2] += cum_dx_corr
@@ -1634,6 +1654,7 @@ class Stitcher:
             bw, bh = bx2 - bx1, by2 - by1
             if bw <= 0 or bh <= 0:
                 self._warn(f"keyframe {idx} falls outside the canvas and was skipped")
+                report_keyframe_done()
                 continue
 
             T_local = T_final.copy()
@@ -1662,6 +1683,7 @@ class Stitcher:
                 cm_roi[write_mask] = 255
                 self._debug_write("canvas", f"canvas_{idx + 1:04d}.png", canvas)
                 self._record_strip_polygon(idx, warped_mask, bx1, by1, T_local)
+                report_keyframe_done()
                 continue
 
             ov_cols = np.where(np.any(overlap, axis=0))[0]
@@ -1684,6 +1706,7 @@ class Stitcher:
                     c_roi[write_mask] = warped_strip[write_mask]
                     cm_roi[write_mask] = 255
                     self._record_strip_polygon(idx, warped_mask, bx1, by1, T_local)
+                    report_keyframe_done()
                     continue
                 ov_cols = np.where(np.any(overlap, axis=0))[0]
                 ox1, ox2 = int(ov_cols[0]), int(ov_cols[-1] + 1)
@@ -1739,6 +1762,7 @@ class Stitcher:
             c_slice[both_valid] = blended[both_valid]
             cm_roi[warped_mask > 0] = 255
             self._debug_write("canvas", f"canvas_{idx + 1:04d}.png", canvas)
+            report_keyframe_done()
 
         return canvas, canvas_mask
 
@@ -1846,6 +1870,7 @@ class Stitcher:
                         timestamp_ms = 1000.0 * frame_idx / self.video_fps
                     frames[frame_idx] = renderer._prepare_frame(frame, timestamp_ms)
                 frame_idx += 1
+                self._report_progress(0.65 + 0.10 * frame_idx / max(1, last + 1))
         finally:
             cap.release()
         missing = wanted - frames.keys()
@@ -1860,7 +1885,8 @@ class Stitcher:
             out.append(seg)
         return out
 
-    def run(self, output_path=None, rectify=True, apply_crop=False, strips_path=None):
+    def run(self, output_path=None, rectify=True, apply_crop=False, strips_path=None,
+            progress_callback=None):
         """
         Stitches the video and returns a single image: the rectified one if `rectify`
         is True (falling back to the plain stitch if rectification fails), otherwise
@@ -1870,10 +1896,22 @@ class Stitcher:
         ('_segN' is added when the video had to be split). strips_path optionally
         saves the strip geometry JSON.
         """
+        self._progress_callback = progress_callback
+        self._progress_state = {"fraction": 0.0}
         segments = self.extract_and_align_keyframes()
+        self._report_progress(0.65)
         renderer = self._make_renderer()
+        self._report_progress(0.70)
+        self._total_render_keyframes = sum(len(seg["keyframes"]) for seg in segments)
+        self._rendered_keyframes = 0
         if renderer is not self:
+            renderer._progress_callback = self._progress_callback
+            renderer._progress_state = self._progress_state
+            renderer._total_render_keyframes = self._total_render_keyframes
+            renderer._rendered_keyframes = 0
             segments = self._segments_for_renderer(segments, renderer)
+        else:
+            self._report_progress(0.75)
         results = []
         n = len(segments)
         for i, seg in enumerate(segments):
@@ -1916,6 +1954,7 @@ class Stitcher:
                 print(f"Saved strip geometry to {strips_i}")
             self._debug_write("canvas", f"final_seg{i + 1}.png", stitched)
             results.append((len(seg["keyframes"]), rectified if rectified is not None else stitched))
+            self._report_progress(0.99 + 0.01 * (i + 1) / max(1, n))
         best = max(range(n), key=lambda i: results[i][0])
         if n > 1:
             self._warn(f"returning segment {best + 1}/{n} (most keyframes)")
@@ -1923,4 +1962,5 @@ class Stitcher:
             print(f"{len(self.warnings)} warning(s):")
             for message in self.warnings:
                 print(f"  - {message}")
+        self._report_progress(1.0)
         return results[best][1]
