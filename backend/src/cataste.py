@@ -852,12 +852,16 @@ async def events_stream(catasta_id: str):
     """
     async def event_generator():
         last_snapshot = None
-        while True:
-            with Session(engine()) as session:
+        # Session aperta una volta sola; expire_on_commit=False non serve qui
+        # perche' facciamo session.refresh() esplicito ad ogni giro per leggere
+        # lo stato aggiornato dal background task.
+        with Session(engine()) as session:
+            while True:
                 c = session.get(Catasta, catasta_id)
                 if not c:
-                    yield f"event: error\ndata: not_found\n\n"
+                    yield "event: error\ndata: not_found\n\n"
                     return
+                session.refresh(c)
                 snapshot = (
                     c.stato,
                     c.progress_phase,
@@ -888,7 +892,7 @@ async def events_stream(catasta_id: str):
                     StatoCatasta.failed,
                 ):
                     return
-            await asyncio.sleep(0.5)
+                await asyncio.sleep(0.5)
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 
