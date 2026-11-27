@@ -195,9 +195,9 @@ class CatastaPatch(BaseModel):
     assortimento: Optional[str] = None
     categoria_scheda: Optional[str] = None
     note: Optional[str] = None
-    lunghezza_tronchi: Optional[float] = None
+    lunghezza_tronchi: Optional[float] = Field(default=None, gt=0)
     # Numero carri (sostegni non visibili). Correzione volume + conteggio.
-    n_carri: Optional[int] = None
+    n_carri: Optional[int] = Field(default=None, ge=0)
     scheda_dati: Optional[dict[str, Any]] = None
     # circles: [{"x": .., "y": .., "r": ..}]
     circles: Optional[list[dict]] = None
@@ -213,7 +213,7 @@ class CatastaPatch(BaseModel):
 class ConfirmRequest(BaseModel):
     # Se non passato, usa reference_measurement salvato nel DB.
     measurement: Optional[DistanceMeasurement] = None
-    lunghezza_tronchi: Optional[float] = None
+    lunghezza_tronchi: Optional[float] = Field(default=None, gt=0)
 
 
 # ==================================================================
@@ -456,19 +456,32 @@ def patch_catasta(
         v = data.pop("reference_measurement")
         c.reference_measurement_json = json.dumps(v) if v else None
     contour_in_payload = "contour" in data
+    # contour_full e contour_indices non sono campi di Catasta, quindi vanno
+    # rimossi dal payload a prescindere (li applichiamo solo se c'e' contour).
+    extra_full = data.pop("contour_full", None)
+    extra_indices = data.pop("contour_indices", None)
     if contour_in_payload:
         v = data.pop("contour")
         c.contour_json = json.dumps(v) if v else None
         c.contour_manual = True
-        full = data.pop("contour_full", None)
-        if full is not None:
-            c.contour_full_json = json.dumps(full) if full else None
-        indices = data.pop("contour_indices", None)
-        if indices is not None:
-            c.contour_handle_indices_json = json.dumps(indices) if indices else None
+        if extra_full is not None:
+            c.contour_full_json = json.dumps(extra_full) if extra_full else None
+        if extra_indices is not None:
+            c.contour_handle_indices_json = (
+                json.dumps(extra_indices) if extra_indices else None
+            )
 
+    # Whitelist dei campi scalari aggiornabili dall'editor. Metriche finali
+    # (volume_m3, volume_steri*, tronchi_count, diametro_medio_cm,
+    # pieni_vuoti_ratio), stato e progress NON sono patchabili dall'esterno:
+    # li setta solo /confirm o il background task.
+    PATCHABLE_FIELDS = {
+        "codice", "zona", "specie", "categoria", "assortimento",
+        "categoria_scheda", "note", "lunghezza_tronchi", "n_carri",
+    }
     for k, v in data.items():
-        setattr(c, k, v)
+        if k in PATCHABLE_FIELDS:
+            setattr(c, k, v)
 
     # Mantieni coerenti i valori dipendenti dai carri anche quando la scheda
     # viene aggiornata dall'archivio senza ricalcolare l'intera stima.
@@ -731,6 +744,11 @@ def _run_pipeline(catasta_id: str) -> None:
             last_phase = ProgressPhase.stitching
 
             # --- Stitching ---
+            # Il check sull'endpoint /process impedisce di arrivare qui senza
+            # un video, ma il background task gira in un thread separato: ci
+            # proteggiamo da un record modificato tra il dispatch e l'esecuzione.
+            if not c.video_filename:
+                raise RuntimeError("Video file mancante per questa catasta")
             video_path = DATA_DIR / "videos" / c.video_filename
             _set_progress(5, ProgressPhase.stitching, "Unione dei fotogrammi")
 
