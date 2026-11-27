@@ -5,13 +5,13 @@ Flusso tipico:
 
     1. Il mobile (WoodScanPro) fa:
           POST /cataste  (multipart: video + codice + zona?)
-       → la catasta appare con stato `uploaded`, thumbnail = 1° frame.
+       -> la catasta appare con stato `uploaded`, thumbnail = 1 frame.
 
-    2. L'operatore apre la webapp → home mostra cataste da elaborare.
-       Clicca "Elabora" → la webapp fa:
+    2. L'operatore apre la webapp -> home mostra cataste da elaborare.
+       Clicca "Elabora" -> la webapp fa:
           POST /cataste/{id}/process
-       → ritorna subito 202. In background gira stitch → predict →
-         fit-circles. Lo stato passa a `processing` → `ready_to_review`.
+       -> ritorna subito 202. In background gira stitch -> predict ->
+         fit-circles. Lo stato passa a `processing` -> `ready_to_review`.
        La webapp apre contemporaneamente:
           GET /cataste/{id}/events   (SSE stream)
        per ricevere i progressi in tempo reale.
@@ -21,17 +21,18 @@ Flusso tipico:
 
     4. Conferma:
           POST /cataste/{id}/confirm   (con `measurement` + `length`)
-       → calcola volume finale, stato `confirmed`.
+       -> calcola volume finale, stato `confirmed`.
 """
 from __future__ import annotations
 
 import asyncio
 import json
 import logging
+import math
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Optional
+from typing import Optional
 
 import cv2
 import numpy as np
@@ -46,7 +47,6 @@ from fastapi import (
     UploadFile,
 )
 from fastapi.responses import FileResponse, Response, StreamingResponse
-from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
 from db import (
@@ -66,151 +66,16 @@ from services import (
     infer_image,
     predict_masks_with_confidence,
     simplify_contour_with_indices,
-    stitch_video,
 )
 from volume_estimator import DistanceMeasurement
+
+from .pipeline import run_pipeline
+from .schemas import CatastaEditorRead, CatastaPatch, CatastaRead, ConfirmRequest
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/cataste", tags=["cataste"])
 
 DATA_DIR = Path("data")
-
-
-# ==================================================================
-# Schemi I/O
-# ==================================================================
-
-class CatastaRead(BaseModel):
-    """Vista di una catasta per il frontend."""
-    id: str
-    stato: StatoCatasta
-    codice: str
-    zona: Optional[str]
-    specie: Optional[str]
-    categoria: Optional[Categoria]
-    assortimento: Optional[str]
-    categoria_scheda: Optional[str]
-    note: Optional[str]
-    lunghezza_tronchi: float
-    n_carri: int
-    scheda_dati: Optional[dict[str, Any]]
-
-    created_at: datetime
-    processed_at: Optional[datetime]
-    confirmed_at: Optional[datetime]
-
-    has_video: bool
-    has_thumbnail: bool
-    has_stitched: bool
-
-    circles: list[dict]
-    stitched_width: Optional[int]
-    stitched_height: Optional[int]
-    reference_measurement: Optional[dict]
-    contour: list[list[int]]
-    contour_manual: bool
-
-    tronchi_count: Optional[int]
-    volume_m3_con_carri: Optional[float]
-    volume_m3_senza_carri: Optional[float]
-    volume_steri_con_carri: Optional[float]
-    volume_steri_senza_carri: Optional[float]
-    diametro_medio_cm: Optional[float]
-    pieni_vuoti_ratio: Optional[float]
-
-    progress_phase: ProgressPhase
-    progress_percent: int
-    progress_message: Optional[str]
-    error_message: Optional[str]
-
-    @classmethod
-    def from_orm_row(cls, c: Catasta) -> "CatastaRead":
-        return cls(
-            id=c.id,
-            stato=c.stato,
-            codice=c.codice,
-            zona=c.zona,
-            specie=c.specie,
-            categoria=c.categoria,
-            assortimento=c.assortimento,
-            categoria_scheda=c.categoria_scheda,
-            note=c.note,
-            lunghezza_tronchi=c.lunghezza_tronchi,
-            n_carri=c.n_carri or 0,
-            scheda_dati=json.loads(c.scheda_dati_json) if c.scheda_dati_json else None,
-            created_at=c.created_at,
-            processed_at=c.processed_at,
-            confirmed_at=c.confirmed_at,
-            has_video=bool(c.video_filename),
-            has_thumbnail=bool(c.thumbnail_filename),
-            has_stitched=bool(c.stitched_filename),
-            circles=json.loads(c.circles_json) if c.circles_json else [],
-            stitched_width=c.stitched_width,
-            stitched_height=c.stitched_height,
-            reference_measurement=(
-                json.loads(c.reference_measurement_json)
-                if c.reference_measurement_json else None
-            ),
-            contour=json.loads(c.contour_json) if c.contour_json else [],
-            contour_manual=bool(c.contour_manual),
-            tronchi_count=c.tronchi_count,
-            volume_m3_con_carri=c.volume_m3_con_carri,
-            volume_m3_senza_carri=c.volume_m3_senza_carri,
-            volume_steri_con_carri=c.volume_steri_con_carri,
-            volume_steri_senza_carri=c.volume_steri_senza_carri,
-            diametro_medio_cm=c.diametro_medio_cm,
-            pieni_vuoti_ratio=c.pieni_vuoti_ratio,
-            progress_phase=c.progress_phase,
-            progress_percent=c.progress_percent,
-            progress_message=c.progress_message,
-            error_message=c.error_message,
-        )
-
-
-class CatastaEditorRead(CatastaRead):
-    """Dettaglio editor con bordo backend completo e mapping delle maniglie."""
-    contour_full: list[list[int]] = Field(default_factory=list)
-    contour_indices: list[int] = Field(default_factory=list)
-
-    @classmethod
-    def from_orm_row(cls, c: Catasta) -> "CatastaEditorRead":
-        data = CatastaRead.from_orm_row(c).model_dump()
-        data["contour_full"] = json.loads(c.contour_full_json) if c.contour_full_json else []
-        data["contour_indices"] = (
-            json.loads(c.contour_handle_indices_json)
-            if c.contour_handle_indices_json else []
-        )
-        return cls(**data)
-
-
-class CatastaPatch(BaseModel):
-    """Campi aggiornabili dall'editor web."""
-    codice: Optional[str] = None
-    zona: Optional[str] = None
-    specie: Optional[str] = None
-    categoria: Optional[Categoria] = None
-    assortimento: Optional[str] = None
-    categoria_scheda: Optional[str] = None
-    note: Optional[str] = None
-    lunghezza_tronchi: Optional[float] = Field(default=None, gt=0)
-    # Numero carri (sostegni non visibili). Correzione volume + conteggio.
-    n_carri: Optional[int] = Field(default=None, ge=0)
-    scheda_dati: Optional[dict[str, Any]] = None
-    # circles: [{"x": .., "y": .., "r": ..}]
-    circles: Optional[list[dict]] = None
-    # reference: {"start_x", "start_y", "end_x", "end_y", "actual_length"}
-    reference_measurement: Optional[dict] = None
-    # contour: [[x, y], ...] in pixel immagine stitched. Se passato da
-    # qui (anche come []) viene marcato come manuale e non ricalcolato.
-    contour: Optional[list[list[int]]] = None
-    contour_full: Optional[list[list[int]]] = None
-    contour_indices: Optional[list[int]] = None
-
-
-class ConfirmRequest(BaseModel):
-    # Se non passato, usa reference_measurement salvato nel DB.
-    measurement: Optional[DistanceMeasurement] = None
-    lunghezza_tronchi: Optional[float] = Field(default=None, gt=0)
 
 
 # ==================================================================
@@ -297,12 +162,12 @@ async def upload_video(
         (schema `opencv-camera-calibration-v1`). Se la risoluzione
         dichiarata nel JSON non combacia con il video viene **rifiutato**
         con 400 (lo Stitcher comunque lo scarterebbe silenziosamente).
-      * `orientation`: JSON con samples (quaternion camera→world)
+      * `orientation`: JSON con samples (quaternion camera->world)
         (schema `woodpile-orientation-v1`).
 
     I due file vengono salvati accanto al video come
     `{catasta.id}.calibration.json` e `{catasta.id}.orientation.json`
-    così lo Stitcher li trova automaticamente via naming lookup
+    cosi' lo Stitcher li trova automaticamente via naming lookup
     al momento del processing.
     """
     # Accetta se il content-type è video/* OPPURE se l'estensione
@@ -337,7 +202,7 @@ async def upload_video(
 
     # 3. Sidecar opzionali per lo Stitcher: calibration + orientation.
     #    Li salviamo con naming `{id}.calibration.json` / `.orientation.json`
-    #    così `_find_calibration` e `_find_orientation` li trovano in automatico.
+    #    cosi' `_find_calibration` e `_find_orientation` li trovano in automatico.
     #    Se arriva un JSON ma risulta invalido, puliamo il video appena scritto
     #    e rispondiamo 400 — meglio fallire subito che elaborare con dati sbagliati.
     def _cleanup():
@@ -510,7 +375,7 @@ async def upload_debug_image(
     catasta è `ready_to_review` e pronta per l'editor.
 
     File salvato in `data/debug_images/{id}.png` (cartella separata per
-    pulizia successiva). `is_debug=True` nel DB → il GET /stitched sa
+    pulizia successiva). `is_debug=True` nel DB -> il GET /stitched sa
     dove cercarlo.
 
     Tempo tipico: 5-30s per immagine (dipende dalla dimensione — predict
@@ -528,7 +393,7 @@ async def upload_debug_image(
     thumb_path = DATA_DIR / "thumbnails" / f"{catasta.id}.jpg"
 
     # 1. Scrivi l'immagine su disco come PNG (ri-codifica in caso di jpg,
-    #    così è coerente con il flusso stitched standard).
+    #    cosi' è coerente con il flusso stitched standard).
     tmp_bytes = await image.read()
     buf = np.frombuffer(tmp_bytes, dtype=np.uint8)
     img = cv2.imdecode(buf, cv2.IMREAD_COLOR)
@@ -654,126 +519,6 @@ def refresh_confidence(catasta_id: str, session: Session = Depends(get_session))
 # Orchestrator: /process (background) + /events (SSE)
 # ==================================================================
 
-def _run_pipeline(catasta_id: str) -> None:
-    """
-    Pipeline eseguita in un thread separato. Apre una sessione DB
-    dedicata e aggiorna il record a ogni fase.
-    """
-    def _save(session: Session, c: Catasta, **changes) -> None:
-        for k, v in changes.items():
-            setattr(c, k, v)
-        session.add(c)
-        session.commit()
-
-    last_percent = 0
-    last_phase = None
-
-    def _set_progress(percent: float, phase: ProgressPhase, message: str) -> None:
-        nonlocal last_percent, last_phase
-        bounded = max(last_percent, min(100, int(percent // 5) * 5))
-        if bounded == last_percent and phase == last_phase:
-            return
-        last_percent = bounded
-        last_phase = phase
-        _save(
-            session,
-            c,
-            progress_phase=phase,
-            progress_percent=bounded,
-            progress_message=message,
-        )
-
-    with Session(engine()) as session:
-        c = session.get(Catasta, catasta_id)
-        if not c:
-            log.error("Pipeline: catasta %s not found", catasta_id)
-            return
-
-        try:
-            _save(
-                session, c,
-                stato=StatoCatasta.processing,
-                progress_phase=ProgressPhase.stitching,
-                progress_percent=0,
-                progress_message="In attesa di avvio",
-                circles_json=None,
-                tronchi_count=None,
-                error_message=None,
-            )
-            last_percent = 0
-            last_phase = ProgressPhase.stitching
-
-            # --- Stitching ---
-            # Il check sull'endpoint /process impedisce di arrivare qui senza
-            # un video, ma il background task gira in un thread separato: ci
-            # proteggiamo da un record modificato tra il dispatch e l'esecuzione.
-            if not c.video_filename:
-                raise RuntimeError("Video file mancante per questa catasta")
-            video_path = DATA_DIR / "videos" / c.video_filename
-            _set_progress(5, ProgressPhase.stitching, "Unione dei fotogrammi")
-
-            def _stitch_progress(fraction: float, *_frame_info) -> None:
-                _set_progress(5 + 20 * fraction, ProgressPhase.stitching, "Unione dei fotogrammi")
-
-            stitched = stitch_video(video_path, progress_callback=_stitch_progress)
-            h, w = stitched.shape[:2]
-            stitched_path = DATA_DIR / "stitched" / f"{c.id}.png"
-            cv2.imwrite(str(stitched_path), stitched)
-
-            _save(session, c,
-                stitched_filename=stitched_path.name,
-                stitched_width=w,
-                stitched_height=h,
-            )
-            _set_progress(25, ProgressPhase.predicting, "Riconoscimento dei tronchi")
-
-            # --- Inferenza (predict + fit-circles + contour) ---
-            def _prediction_progress(current: int, total: int) -> None:
-                fraction = current / max(1, total)
-                _set_progress(25 + 50 * fraction, ProgressPhase.predicting, "Riconoscimento dei tronchi")
-
-            def _circle_progress(current: int, total: int) -> None:
-                fraction = current / max(1, total)
-                _set_progress(75 + 15 * fraction, ProgressPhase.predicting, "Riconoscimento dei tronchi")
-
-            result = infer_image(
-                stitched,
-                predict_progress=_prediction_progress,
-                circle_progress=_circle_progress,
-            )
-
-            _set_progress(90, ProgressPhase.fitting_circles, "Preparazione dell’immagine")
-            _set_progress(95, ProgressPhase.fitting_circles, "Preparazione del risultato")
-
-            _save(
-                session, c,
-                circles_json=json.dumps(result["circles_data"]),
-                tronchi_count=len(result["circles_data"]),
-                contour_json=json.dumps(result["contour_pts"]) if result["contour_pts"] else None,
-                contour_full_json=json.dumps(result["contour_full"]) if result["contour_full"] else None,
-                contour_handle_indices_json=(
-                    json.dumps(result["contour_indices"]) if result["contour_indices"] else None
-                ),
-                contour_manual=False,
-                stato=StatoCatasta.ready_to_review,
-                progress_phase=ProgressPhase.done,
-                progress_percent=100,
-                progress_message="Pronta da controllare",
-                processed_at=datetime.now(timezone.utc),
-            )
-
-        except Exception as exc:  # noqa: BLE001
-            log.exception("Pipeline failed for %s", catasta_id)
-            c2 = session.get(Catasta, catasta_id)
-            if c2:
-                _save(
-                    session, c2,
-                    stato=StatoCatasta.failed,
-                    progress_phase=ProgressPhase.idle,
-                    error_message=f"{type(exc).__name__}: {exc}",
-                )
-
-
 @router.post("/{catasta_id}/process", status_code=202)
 def start_processing(
     catasta_id: str,
@@ -803,7 +548,7 @@ def start_processing(
     session.add(c)
     session.commit()
 
-    background.add_task(_run_pipeline, catasta_id)
+    background.add_task(run_pipeline, catasta_id)
     return {"status": "accepted", "id": catasta_id}
 
 
@@ -915,9 +660,8 @@ def confirm(
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 
-    # Diametro medio (cm) dai cerchi arricchiti: Circle.real_area è in m².
-    # area = π·r²  ⇒  r [m] = √(area/π)  ⇒  diametro [cm] = r·200.
-    import math
+    # Diametro medio (cm) dai cerchi arricchiti: Circle.real_area è in m^2.
+    # area = pi r^2  =>  r [m] = sqrt(area/pi)  =>  diametro [cm] = r 200.
     diameters_cm = [
         2 * math.sqrt(circle.real_area / math.pi) * 100
         for circle in result.circles
@@ -925,7 +669,7 @@ def confirm(
     ]
 
     # Correzione "carri" (sostegni non visibili): aggiunge nCarri tronchi
-    # al conteggio totale e nCarri · volume_unitario_medio al volume totale.
+    # al conteggio totale e nCarri * volume_unitario_medio al volume totale.
     # Senza carri la correzione vale 0 (nessun impatto sui vecchi record).
     n_visibili = len(result.circles)
     n_carri = int(c.n_carri or 0)
