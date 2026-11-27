@@ -114,11 +114,15 @@ class Catasta(SQLModel, table=True):
 
     # --- metriche finali (dopo confirm) ---
     tronchi_count: Optional[int] = None
-    volume_m3: Optional[float] = None
+    # Volume di legno netto. "Con carri" aggiunge il contributo stimato dei
+    # sostegni non visibili (vedi n_carri); "senza carri" conta solo i
+    # cerchi del modello.
+    volume_m3_con_carri: Optional[float] = None
     volume_m3_senza_carri: Optional[float] = None
-    # Volume apparente della catasta (metro stero accatastato, vuoti inclusi).
-    volume_steri: Optional[float] = None
+    # Volume apparente della catasta (metro stero accatastato, vuoti inclusi),
+    # calcolato dall'area del contorno per la lunghezza dei tronchi.
     volume_steri_con_carri: Optional[float] = None
+    volume_steri_senza_carri: Optional[float] = None
     diametro_medio_cm: Optional[float] = None
     pieni_vuoti_ratio: Optional[float] = None
 
@@ -164,6 +168,7 @@ def init_db() -> None:
     SQLModel.metadata.create_all(_engine)
 
     # Soft migrations — SQLite supporta ADD COLUMN senza riscrivere la tabella.
+    # Per rename di colonne usare invece gli script in backend/scripts/.
     pending = {
         "reference_measurement_json": "TEXT",
         "contour_json": "TEXT",
@@ -172,9 +177,10 @@ def init_db() -> None:
         "contour_manual": "INTEGER DEFAULT 0",
         "n_carri": "INTEGER DEFAULT 0",
         "is_debug": "INTEGER DEFAULT 0",
-        "volume_steri": "REAL",
+        "volume_m3_con_carri": "REAL",
         "volume_m3_senza_carri": "REAL",
         "volume_steri_con_carri": "REAL",
+        "volume_steri_senza_carri": "REAL",
         "scheda_dati_json": "TEXT",
         "assortimento": "TEXT",
         "categoria_scheda": "TEXT",

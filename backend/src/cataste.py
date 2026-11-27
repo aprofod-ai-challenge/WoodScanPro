@@ -111,10 +111,10 @@ class CatastaRead(BaseModel):
     contour_manual: bool
 
     tronchi_count: Optional[int]
-    volume_m3: Optional[float]
+    volume_m3_con_carri: Optional[float]
     volume_m3_senza_carri: Optional[float]
-    volume_steri: Optional[float]
     volume_steri_con_carri: Optional[float]
+    volume_steri_senza_carri: Optional[float]
     diametro_medio_cm: Optional[float]
     pieni_vuoti_ratio: Optional[float]
 
@@ -154,10 +154,10 @@ class CatastaRead(BaseModel):
             contour=json.loads(c.contour_json) if c.contour_json else [],
             contour_manual=bool(c.contour_manual),
             tronchi_count=c.tronchi_count,
-            volume_m3=c.volume_m3,
+            volume_m3_con_carri=c.volume_m3_con_carri,
             volume_m3_senza_carri=c.volume_m3_senza_carri,
-            volume_steri=c.volume_steri,
             volume_steri_con_carri=c.volume_steri_con_carri,
+            volume_steri_senza_carri=c.volume_steri_senza_carri,
             diametro_medio_cm=c.diametro_medio_cm,
             pieni_vuoti_ratio=c.pieni_vuoti_ratio,
             progress_phase=c.progress_phase,
@@ -446,10 +446,10 @@ def patch_catasta(
                 json.dumps(extra_indices) if extra_indices else None
             )
 
-    # Whitelist dei campi scalari aggiornabili dall'editor. Metriche finali
-    # (volume_m3, volume_steri*, tronchi_count, diametro_medio_cm,
-    # pieni_vuoti_ratio), stato e progress NON sono patchabili dall'esterno:
-    # li setta solo /confirm o il background task.
+    # Whitelist dei campi scalari aggiornabili dall'editor. Le metriche
+    # finali (volume_m3_*, volume_steri_*, tronchi_count, diametro_medio_cm,
+    # pieni_vuoti_ratio), lo stato e il progress NON sono patchabili
+    # dall'esterno: li setta solo /confirm o il background task.
     PATCHABLE_FIELDS = {
         "codice", "zona", "specie", "categoria", "assortimento",
         "categoria_scheda", "note", "lunghezza_tronchi", "n_carri",
@@ -465,11 +465,11 @@ def patch_catasta(
         n_carri = int(c.n_carri or 0)
         mean_volume = c.volume_m3_senza_carri / visible_count if visible_count else 0.0
         c.tronchi_count = visible_count + n_carri
-        c.volume_m3 = c.volume_m3_senza_carri + n_carri * mean_volume
-        if c.volume_steri is not None:
+        c.volume_m3_con_carri = c.volume_m3_senza_carri + n_carri * mean_volume
+        if c.volume_steri_senza_carri is not None:
             c.volume_steri_con_carri = (
-                c.volume_steri * c.volume_m3 / c.volume_m3_senza_carri
-                if c.volume_m3_senza_carri > 0 else c.volume_steri
+                c.volume_steri_senza_carri * c.volume_m3_con_carri / c.volume_m3_senza_carri
+                if c.volume_m3_senza_carri > 0 else c.volume_steri_senza_carri
             )
 
     # Se cambiano i cerchi senza inviare il bordo, rigeneriamo sia il
@@ -932,12 +932,12 @@ def confirm(
     vol_medio = (result.wood_volume / n_visibili) if n_visibili > 0 else 0.0
     c.tronchi_count = n_visibili + n_carri
     c.volume_m3_senza_carri = result.wood_volume
-    c.volume_m3 = result.wood_volume + n_carri * vol_medio
+    c.volume_m3_con_carri = result.wood_volume + n_carri * vol_medio
     # Il contorno dà l'ingombro senza carri. Per stimare i metri steri
     # aggiunti dai carri usiamo lo stesso rapporto pieni/vuoti dei tronchi.
-    c.volume_steri = result.volume_steri
+    c.volume_steri_senza_carri = result.volume_steri
     c.volume_steri_con_carri = (
-        result.volume_steri * c.volume_m3 / result.wood_volume
+        result.volume_steri * c.volume_m3_con_carri / result.wood_volume
         if result.wood_volume > 0 else result.volume_steri
     )
     c.pieni_vuoti_ratio = result.wood_volume_ratio
