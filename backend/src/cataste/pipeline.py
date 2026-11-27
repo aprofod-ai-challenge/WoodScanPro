@@ -1,14 +1,3 @@
-"""
-Pipeline di processing in background per una catasta.
-
-Chiamata da `start_processing` (router.py) via `BackgroundTasks.add_task`:
-gira su un thread dedicato, apre una sessione DB propria e aggiorna il
-record a ogni fase. Lo stream SSE `/events` legge quelle righe e le
-inoltra al browser.
-
-Esposta come `run_pipeline(catasta_id)` — nome pubblico, senza
-l'underscore, per evitare l'ambiguita' "private-but-imported".
-"""
 from __future__ import annotations
 
 import json
@@ -28,10 +17,7 @@ DATA_DIR = Path("data")
 
 
 def run_pipeline(catasta_id: str) -> None:
-    """
-    Pipeline eseguita in un thread separato. Apre una sessione DB
-    dedicata e aggiorna il record a ogni fase.
-    """
+    """Pipeline di processing — gira in un thread separato lanciato da /process."""
     def _save(session: Session, c: Catasta, **changes) -> None:
         for k, v in changes.items():
             setattr(c, k, v)
@@ -76,10 +62,6 @@ def run_pipeline(catasta_id: str) -> None:
             last_percent = 0
             last_phase = ProgressPhase.stitching
 
-            # --- Stitching ---
-            # Il check sull'endpoint /process impedisce di arrivare qui senza
-            # un video, ma il background task gira in un thread separato: ci
-            # proteggiamo da un record modificato tra il dispatch e l'esecuzione.
             if not c.video_filename:
                 raise RuntimeError("Video file mancante per questa catasta")
             video_path = DATA_DIR / "videos" / c.video_filename
@@ -100,7 +82,6 @@ def run_pipeline(catasta_id: str) -> None:
             )
             _set_progress(25, ProgressPhase.predicting, "Riconoscimento dei tronchi")
 
-            # --- Inferenza (predict + fit-circles + contour) ---
             def _prediction_progress(current: int, total: int) -> None:
                 fraction = current / max(1, total)
                 _set_progress(25 + 50 * fraction, ProgressPhase.predicting, "Riconoscimento dei tronchi")

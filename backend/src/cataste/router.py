@@ -1,28 +1,3 @@
-"""
-Router REST per la gestione delle cataste.
-
-Flusso tipico:
-
-    1. Il mobile (WoodScanPro) fa:
-          POST /cataste  (multipart: video + codice + zona?)
-       -> la catasta appare con stato `uploaded`, thumbnail = 1 frame.
-
-    2. L'operatore apre la webapp -> home mostra cataste da elaborare.
-       Clicca "Elabora" -> la webapp fa:
-          POST /cataste/{id}/process
-       -> ritorna subito 202. In background gira stitch -> predict ->
-         fit-circles. Lo stato passa a `processing` -> `ready_to_review`.
-       La webapp apre contemporaneamente:
-          GET /cataste/{id}/events   (SSE stream)
-       per ricevere i progressi in tempo reale.
-
-    3. In editor l'operatore modifica cerchi + metadati:
-          PATCH /cataste/{id}
-
-    4. Conferma:
-          POST /cataste/{id}/confirm   (con `measurement` + `length`)
-       -> calcola volume finale, stato `confirmed`.
-"""
 from __future__ import annotations
 
 import asyncio
@@ -78,10 +53,6 @@ router = APIRouter(prefix="/cataste", tags=["cataste"])
 DATA_DIR = Path("data")
 
 
-# ==================================================================
-# Endpoint — list / detail / upload / patch / file access
-# ==================================================================
-
 @router.get("", response_model=list[CatastaRead])
 def list_cataste(
     stato: Optional[list[StatoCatasta]] = Query(None),
@@ -109,22 +80,16 @@ def get_catasta(catasta_id: str, session: Session = Depends(get_session)):
     c = session.get(Catasta, catasta_id)
     if not c:
         raise HTTPException(404, "Catasta not found")
-    # Nota: le cataste elaborate prima della separazione contour completo
-    # vs handles vanno migrate una volta sola con
-    # scripts/migrate_2026_11_contour_split.py (non piu' lazy a ogni GET).
     return CatastaEditorRead.from_orm_row(c)
 
 
 @router.delete("/{catasta_id}", status_code=204)
 def delete_catasta(catasta_id: str, session: Session = Depends(get_session)):
-    """Elimina una catasta non in elaborazione e i file locali associati."""
     c = session.get(Catasta, catasta_id)
     if not c:
         raise HTTPException(404, "Catasta not found")
     if c.stato == StatoCatasta.processing:
         raise HTTPException(409, "Impossibile eliminare una catasta mentre è in elaborazione")
-    # I nomi generati dal backend sono basati sull'ID; si includono anche i
-    # sidecar opzionali e il percorso debug, se la catasta proviene da una foto.
     file_paths = [
         DATA_DIR / "videos" / f"{catasta_id}.mp4",
         DATA_DIR / "videos" / f"{catasta_id}.calibration.json",
@@ -153,25 +118,14 @@ async def upload_video(
     orientation: Optional[UploadFile] = File(None),
     session: Session = Depends(get_session),
 ):
-    """
-    Upload del video dal mobile. Salva il file, estrae il primo frame
-    come thumbnail, crea il record con stato `uploaded`.
+    """Upload video dal mobile. Salva il file, estrae la thumbnail, crea il record uploaded.
 
-    Opzionali:
-      * `calibration`: JSON con intrinseci e distorsione OpenCV
-        (schema `opencv-camera-calibration-v1`). Se la risoluzione
-        dichiarata nel JSON non combacia con il video viene **rifiutato**
-        con 400 (lo Stitcher comunque lo scarterebbe silenziosamente).
-      * `orientation`: JSON con samples (quaternion camera->world)
-        (schema `woodpile-orientation-v1`).
-
-    I due file vengono salvati accanto al video come
-    `{catasta.id}.calibration.json` e `{catasta.id}.orientation.json`
-    cosi' lo Stitcher li trova automaticamente via naming lookup
-    al momento del processing.
+    `calibration` e `orientation` sono sidecar opzionali che lo Stitcher
+    trova in automatico via naming `{id}.calibration.json` / `.orientation.json`.
+    Se arrivano ma falliscono la validazione, il video appena scritto viene
+    rimosso e l'endpoint torna 400.
     """
-    # Accetta se il content-type è video/* OPPURE se l'estensione
-    # è una delle comuni (curl in certi casi non manda content-type).
+    # Il content-type arriva vuoto da certi client (curl), fallback sull'estensione.
     is_video_mime = (
         video.content_type and video.content_type.startswith("video/")
     )
@@ -191,7 +145,7 @@ async def upload_video(
 
     catasta.video_filename = video_path.name
 
-    # 2. Primo frame come thumbnail (opzionale: non blocca l'upload)
+    # La thumbnail e' nice-to-have: se fallisce l'upload va avanti comunque.
     try:
         frame = extract_first_frame(video_path)
         if frame is not None:
@@ -200,11 +154,6 @@ async def upload_video(
     except Exception as exc:  # noqa: BLE001
         log.warning("Thumbnail extraction failed for %s: %s", catasta.id, exc)
 
-    # 3. Sidecar opzionali per lo Stitcher: calibration + orientation.
-    #    Li salviamo con naming `{id}.calibration.json` / `.orientation.json`
-    #    cosi' `_find_calibration` e `_find_orientation` li trovano in automatico.
-    #    Se arriva un JSON ma risulta invalido, puliamo il video appena scritto
-    #    e rispondiamo 400 — meglio fallire subito che elaborare con dati sbagliati.
     def _cleanup():
         for p in (video_path, thumb_path):
             try:
@@ -233,7 +182,7 @@ async def upload_video(
             vh = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
         finally:
             cap.release()
-        # Accetta se risoluzione coincide OPPURE aspect ratio uguale (±1%)
+        # L'aspect ratio basta: alcune calibrazioni sono fatte a risoluzione piena.
         same_res = (cal_w, cal_h) == (vw, vh)
         same_ar = vw > 0 and cal_w > 0 and abs((vw / vh) - (cal_w / cal_h)) < 0.01
         if not (same_res or same_ar):
@@ -282,8 +231,8 @@ def patch_catasta(
 
     data = payload.model_dump(exclude_unset=True)
 
-    # I campi JSON serializzati vanno gestiti a parte: distinguiamo "non
-    # presente nel payload" da "presente come null" (quest'ultimo resetta).
+    # exclude_unset=True distingue "campo assente" da "campo=null": il null
+    # qui significa reset del valore JSON serializzato, non "ignora".
     circles_changed = "circles" in data
     if "scheda_dati" in data:
         sheet_data = data.pop("scheda_dati")
@@ -296,8 +245,6 @@ def patch_catasta(
         v = data.pop("reference_measurement")
         c.reference_measurement_json = json.dumps(v) if v else None
     contour_in_payload = "contour" in data
-    # contour_full e contour_indices non sono campi di Catasta, quindi vanno
-    # rimossi dal payload a prescindere (li applichiamo solo se c'e' contour).
     extra_full = data.pop("contour_full", None)
     extra_indices = data.pop("contour_indices", None)
     if contour_in_payload:
@@ -311,10 +258,8 @@ def patch_catasta(
                 json.dumps(extra_indices) if extra_indices else None
             )
 
-    # Whitelist dei campi scalari aggiornabili dall'editor. Le metriche
-    # finali (volume_m3_*, volume_steri_*, tronchi_count, diametro_medio_cm,
-    # pieni_vuoti_ratio), lo stato e il progress NON sono patchabili
-    # dall'esterno: li setta solo /confirm o il background task.
+    # Tutto il resto (volumi, stato, progress, timestamp) lo settano solo
+    # /confirm o il background task: non e' patchabile dall'esterno.
     PATCHABLE_FIELDS = {
         "codice", "zona", "specie", "categoria", "assortimento",
         "categoria_scheda", "note", "lunghezza_tronchi", "n_carri",
@@ -323,8 +268,8 @@ def patch_catasta(
         if k in PATCHABLE_FIELDS:
             setattr(c, k, v)
 
-    # Mantieni coerenti i valori dipendenti dai carri anche quando la scheda
-    # viene aggiornata dall'archivio senza ricalcolare l'intera stima.
+    # Se cambia solo il numero carri (editing dall'archivio senza rilanciare
+    # /confirm) rifacciamo in-place le metriche dipendenti.
     if "n_carri" in payload.model_fields_set and c.volume_m3_senza_carri is not None:
         visible_count = len(json.loads(c.circles_json or "[]"))
         n_carri = int(c.n_carri or 0)
@@ -337,9 +282,8 @@ def patch_catasta(
                 if c.volume_m3_senza_carri > 0 else c.volume_steri_senza_carri
             )
 
-    # Se cambiano i cerchi senza inviare il bordo, rigeneriamo sia il
-    # contorno completo backend sia i suoi punti editabili (~150) e togliamo
-    # lo stato manuale: il bordo deve seguire i cerchi aggiornati.
+    # Cerchi modificati senza bordo esplicito nel payload: il bordo
+    # autorigenerato segue i cerchi, torna non manuale.
     if circles_changed and not contour_in_payload:
         if c.circles_json and c.stitched_width and c.stitched_height:
             try:
@@ -368,18 +312,10 @@ async def upload_debug_image(
     zona: Optional[str] = Form(None),
     session: Session = Depends(get_session),
 ):
-    """
-    **Debug only**: crea una catasta direttamente da un'immagine già pronta
-    (una foto Timbeter o una stitched di prova), saltando lo stitching.
-    Esegue predict + fit-circles + contour **sincroni**: ritorna quando la
-    catasta è `ready_to_review` e pronta per l'editor.
+    """Crea una catasta da una foto gia' pronta, bypassando lo stitching.
 
-    File salvato in `data/debug_images/{id}.png` (cartella separata per
-    pulizia successiva). `is_debug=True` nel DB -> il GET /stitched sa
-    dove cercarlo.
-
-    Tempo tipico: 5-30s per immagine (dipende dalla dimensione — predict
-    SAHI è dominante).
+    Usato per confronti rapidi con Timbeter o per test senza girare un video.
+    Gira l'inferenza sincrona (5-30s), al ritorno la catasta e' ready_to_review.
     """
     is_image_mime = (image.content_type or "").startswith("image/")
     is_image_ext = (image.filename or "").lower().endswith(
@@ -392,8 +328,8 @@ async def upload_debug_image(
     image_path = DATA_DIR / "debug_images" / f"{catasta.id}.png"
     thumb_path = DATA_DIR / "thumbnails" / f"{catasta.id}.jpg"
 
-    # 1. Scrivi l'immagine su disco come PNG (ri-codifica in caso di jpg,
-    #    cosi' è coerente con il flusso stitched standard).
+    # Ri-codifica in PNG anche se arriva jpg, cosi' il formato e' lo stesso
+    # delle stitched normali.
     tmp_bytes = await image.read()
     buf = np.frombuffer(tmp_bytes, dtype=np.uint8)
     img = cv2.imdecode(buf, cv2.IMREAD_COLOR)
@@ -405,7 +341,6 @@ async def upload_debug_image(
     catasta.stitched_width = w
     catasta.stitched_height = h
 
-    # 2. Thumbnail = la stessa immagine ridotta (non abbiamo "primo frame" qui).
     try:
         thumb = cv2.resize(img, (0, 0), fx=min(1.0, 320 / max(w, 1)), fy=min(1.0, 320 / max(h, 1)))
         cv2.imwrite(str(thumb_path), thumb, [cv2.IMWRITE_JPEG_QUALITY, 80])
@@ -413,8 +348,6 @@ async def upload_debug_image(
     except Exception as exc:  # noqa: BLE001
         log.warning("Thumbnail (debug) failed for %s: %s", catasta.id, exc)
 
-    # 3. Inferenza (predict + fit-circles + contour) sincrona.
-    #    Il thread lock dentro infer_image serializza chiamate concorrenti.
     try:
         result = infer_image(img)
         catasta.circles_json = json.dumps(result["circles_data"])
@@ -454,15 +387,13 @@ def get_stitched(catasta_id: str, session: Session = Depends(get_session)):
     c = session.get(Catasta, catasta_id)
     if not c or not c.stitched_filename:
         raise HTTPException(404)
-    # Le cataste "debug" (upload foto diretto) salvano in una cartella
-    # separata per facilitarne la pulizia.
     folder = "debug_images" if c.is_debug else "stitched"
     return FileResponse(DATA_DIR / folder / c.stitched_filename)
 
 
 @router.post("/{catasta_id}/refresh-confidence", response_model=CatastaRead)
 def refresh_confidence(catasta_id: str, session: Session = Depends(get_session)):
-    """Completa i punteggi mancanti sui cerchi salvati senza modificarne la geometria."""
+    """Rilancia l'inferenza per riempire le confidenze mancanti, senza toccare i cerchi gia' editati."""
     c = session.get(Catasta, catasta_id)
     if not c:
         raise HTTPException(404, "Catasta not found")
@@ -482,14 +413,13 @@ def refresh_confidence(catasta_id: str, session: Session = Depends(get_session))
         [score for _, score in predictions],
     )
 
-    # L'inferenza può durare: riprende i cerchi più recenti per non sovrascrivere
-    # eventuali modifiche fatte dall'operatore mentre il ricalcolo era in corso.
+    # Reload in caso l'operatore abbia editato i cerchi mentre giravamo.
     session.refresh(c)
     circles_data = json.loads(c.circles_json) if c.circles_json else []
     if not circles_data or all(item.get("confidence") is not None for item in circles_data):
         return CatastaRead.from_orm_row(c)
 
-    # Associa per centro, uno a uno; scrive solo i punteggi e mantiene x/y/r originali.
+    # Associazione per prossimita' del centro: scriviamo solo la confidenza.
     pairs = []
     for old_index, old in enumerate(circles_data):
         for pred_index, pred in enumerate(predicted_circles):
@@ -515,17 +445,12 @@ def refresh_confidence(catasta_id: str, session: Session = Depends(get_session))
     return CatastaRead.from_orm_row(c)
 
 
-# ==================================================================
-# Orchestrator: /process (background) + /events (SSE)
-# ==================================================================
-
 @router.post("/{catasta_id}/process", status_code=202)
 def start_processing(
     catasta_id: str,
     background: BackgroundTasks,
     session: Session = Depends(get_session),
 ):
-    """Lancia la pipeline in background. Ritorna subito 202."""
     c = session.get(Catasta, catasta_id)
     if not c:
         raise HTTPException(404, "Catasta not found")
@@ -554,16 +479,9 @@ def start_processing(
 
 @router.get("/{catasta_id}/events")
 async def events_stream(catasta_id: str):
-    """
-    SSE stream dello stato di elaborazione. Il client riceve un
-    evento ogni ~500ms finché la catasta è in `processing`. Poi
-    emette un evento finale e chiude.
-    """
+    """SSE: emette un evento solo quando cambia qualcosa, poi chiude agli stati finali."""
     async def event_generator():
         last_snapshot = None
-        # Session aperta una volta sola; expire_on_commit=False non serve qui
-        # perche' facciamo session.refresh() esplicito ad ogni giro per leggere
-        # lo stato aggiornato dal background task.
         with Session(engine()) as session:
             while True:
                 c = session.get(Catasta, catasta_id)
@@ -594,7 +512,6 @@ async def events_stream(catasta_id: str):
                     }
                     yield f"data: {json.dumps(payload)}\n\n"
                     last_snapshot = snapshot
-                # Condizioni di uscita
                 if c.stato in (
                     StatoCatasta.ready_to_review,
                     StatoCatasta.confirmed,
@@ -605,10 +522,6 @@ async def events_stream(catasta_id: str):
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 
-
-# ==================================================================
-# Confirm (stato finale + calcolo volume)
-# ==================================================================
 
 @router.post("/{catasta_id}/confirm", response_model=CatastaRead)
 def confirm(
@@ -638,12 +551,11 @@ def confirm(
         raise HTTPException(400, "Missing reference measurement")
 
     circles = circles_from_json(json.loads(c.circles_json))
-    # Per i calcoli usa sempre il contorno completo: l'editor invia anche
-    # la versione ad alta risoluzione aggiornata dalle sue maniglie.
+    # Usiamo sempre il contorno ad alta risoluzione: l'editor lo ribadisce
+    # ad ogni spostamento di handle.
     if c.contour_full_json:
         contour_data = json.loads(c.contour_full_json)
     else:
-        # Compatibilità con record creati prima della separazione dei contorni.
         contour_data = compute_full_contour(
             circles, image_shape=(c.stitched_height, c.stitched_width)
         ) or None
@@ -660,25 +572,22 @@ def confirm(
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 
-    # Diametro medio (cm) dai cerchi arricchiti: Circle.real_area è in m^2.
-    # area = pi r^2  =>  r [m] = sqrt(area/pi)  =>  diametro [cm] = r 200.
+    # diametro [cm] = 2 * sqrt(area/pi) * 100.
     diameters_cm = [
         2 * math.sqrt(circle.real_area / math.pi) * 100
         for circle in result.circles
         if circle.real_area > 0
     ]
 
-    # Correzione "carri" (sostegni non visibili): aggiunge nCarri tronchi
-    # al conteggio totale e nCarri * volume_unitario_medio al volume totale.
-    # Senza carri la correzione vale 0 (nessun impatto sui vecchi record).
+    # Carri (sostegni non visibili): +N tronchi al conteggio, +N * volume_medio al volume.
     n_visibili = len(result.circles)
     n_carri = int(c.n_carri or 0)
     vol_medio = (result.wood_volume / n_visibili) if n_visibili > 0 else 0.0
     c.tronchi_count = n_visibili + n_carri
     c.volume_m3_senza_carri = result.wood_volume
     c.volume_m3_con_carri = result.wood_volume + n_carri * vol_medio
-    # Il contorno dà l'ingombro senza carri. Per stimare i metri steri
-    # aggiunti dai carri usiamo lo stesso rapporto pieni/vuoti dei tronchi.
+    # Steri con carri: scaliamo quelli senza carri col rapporto pieni/vuoti
+    # misurato sui tronchi visibili.
     c.volume_steri_senza_carri = result.volume_steri
     c.volume_steri_con_carri = (
         result.volume_steri * c.volume_m3_con_carri / result.wood_volume

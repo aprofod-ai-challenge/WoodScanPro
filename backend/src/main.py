@@ -27,8 +27,6 @@ from volume_estimator import VolumeEstimate, VolumeEstimator
 
 app = FastAPI()
 
-# CORS — il browser deve poter chiamare questi endpoint dalla webapp
-# anche quando viene aperta da file:// o da un localhost diverso.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -36,19 +34,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Setup DB + cartelle data/ alla partenza.
 init_db()
-
-# Router per la gestione cataste (CRUD + orchestrator + SSE).
 app.include_router(cataste.router)
-
-# Il modello YOLO vive nel service layer: istanza unica, lazy e con lock
-# condiviso con l'orchestrator (cataste.py). Qui /predict ci passa.
 
 
 @app.get("/", include_in_schema=False)
 def api_home():
-    """La radice dell'API porta alla documentazione interattiva."""
     return RedirectResponse(url="/docs")
 
 

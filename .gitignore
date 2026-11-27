@@ -14,6 +14,7 @@ __pycache__/
 
 # Dati persistenti del backend — tutto locale, non va in git
 backend/data/
+backend/src/data/
 
 # Editor
 .vscode/

@@ -1,24 +1,4 @@
-"""
-Backfill una-tantum del contorno separato dopo che abbiamo distinto
-`contour_json` (handle ~150) da `contour_full_json` (vertici completi)
-+ `contour_handle_indices_json` (mapping handle -> vertice completo).
-
-Record elaborati prima di quella separazione hanno solo `contour_json`
-(o neanche quello). Questo script:
-  - calcola `contour_full` dai cerchi salvati;
-  - se `contour_json` era presente, mappa gli handle esistenti sui
-    vertici completi; altrimenti genera nuovi handle via Douglas-Peucker
-    con indici associati.
-
-Idempotente: tocca solo righe senza `contour_full_json` o senza
-`contour_handle_indices_json`, e solo se ha `circles_json` e la
-dimensione dell'immagine stitched.
-
-Uso:
-    cd backend
-    /Users/francescaloffredo/.venvs/woodvision-macos/bin/python \\
-        scripts/migrate_2026_11_contour_split.py
-"""
+"""Genera contour_full + handle indices per le cataste salvate col solo contour_json."""
 from __future__ import annotations
 
 import json
@@ -29,8 +9,7 @@ from sqlalchemy import create_engine, text
 
 DB_PATH = Path("data/cataste.db")
 
-# Il backend ha i moduli in src/ e usa path relativi: aggiungiamo src al
-# PYTHONPATH per riusare services.* senza duplicare la logica qui.
+# Riusiamo services.* per non duplicare la logica del contorno.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from services import (  # noqa: E402

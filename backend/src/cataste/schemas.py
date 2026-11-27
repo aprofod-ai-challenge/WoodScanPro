@@ -1,14 +1,3 @@
-"""
-Schemi Pydantic per gli endpoint cataste.
-
-Il modello di DB `Catasta` vive in db.py; qui ci sono solo le proiezioni
-I/O usate dal router:
-
-- CatastaRead      -> vista "elenco/archivio" per il frontend
-- CatastaEditorRead -> CatastaRead + contorno completo e mapping handles
-- CatastaPatch     -> campi aggiornabili via PATCH
-- ConfirmRequest   -> body di POST /cataste/{id}/confirm
-"""
 from __future__ import annotations
 
 import json
@@ -22,7 +11,6 @@ from volume_estimator import DistanceMeasurement
 
 
 class CatastaRead(BaseModel):
-    """Vista di una catasta per il frontend."""
     id: str
     stato: StatoCatasta
     codice: str
@@ -109,7 +97,6 @@ class CatastaRead(BaseModel):
 
 
 class CatastaEditorRead(CatastaRead):
-    """Dettaglio editor con bordo backend completo e mapping delle maniglie."""
     contour_full: list[list[int]] = Field(default_factory=list)
     contour_indices: list[int] = Field(default_factory=list)
 
@@ -125,7 +112,6 @@ class CatastaEditorRead(CatastaRead):
 
 
 class CatastaPatch(BaseModel):
-    """Campi aggiornabili dall'editor web."""
     codice: Optional[str] = None
     zona: Optional[str] = None
     specie: Optional[str] = None
@@ -134,21 +120,16 @@ class CatastaPatch(BaseModel):
     categoria_scheda: Optional[str] = None
     note: Optional[str] = None
     lunghezza_tronchi: Optional[float] = Field(default=None, gt=0)
-    # Numero carri (sostegni non visibili). Correzione volume + conteggio.
     n_carri: Optional[int] = Field(default=None, ge=0)
     scheda_dati: Optional[dict[str, Any]] = None
-    # circles: [{"x": .., "y": .., "r": ..}]
     circles: Optional[list[dict]] = None
-    # reference: {"start_x", "start_y", "end_x", "end_y", "actual_length"}
     reference_measurement: Optional[dict] = None
-    # contour: [[x, y], ...] in pixel immagine stitched. Se passato da
-    # qui (anche come []) viene marcato come manuale e non ricalcolato.
+    # contour=[] resetta il bordo e lo marca come manuale.
     contour: Optional[list[list[int]]] = None
     contour_full: Optional[list[list[int]]] = None
     contour_indices: Optional[list[int]] = None
 
 
 class ConfirmRequest(BaseModel):
-    # Se non passato, usa reference_measurement salvato nel DB.
     measurement: Optional[DistanceMeasurement] = None
     lunghezza_tronchi: Optional[float] = Field(default=None, gt=0)

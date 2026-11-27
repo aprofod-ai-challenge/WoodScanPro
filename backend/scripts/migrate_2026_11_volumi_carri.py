@@ -1,23 +1,7 @@
-"""
-Backfill una-tantum dei volumi derivati dopo l'introduzione dei carri.
+"""Riempie i volumi derivati (senza_carri, steri) per cataste confermate prima dei carri.
 
-Contesto: prima della correzione carri, `volume_m3_con_carri` era il
-volume totale senza correzione e non esistevano le controparti
-`volume_m3_senza_carri`, `volume_steri_senza_carri` e
-`volume_steri_con_carri`.
-
-Dopo la migration dello schema:
-- `volume_m3_con_carri` resta il volume totale (invariato numericamente
-  per n_carri=0);
-- gli altri tre campi vanno riempiti per i record storici.
-
-Idempotente: la query filtra sulle righe che hanno almeno un derivato
-NULL. Rieseguirlo non fa nulla di dannoso.
-
-Uso:
-    cd backend
-    /Users/francescaloffredo/.venvs/woodvision-macos/bin/python \\
-        scripts/migrate_2026_11_volumi_carri.py
+I valori si ricavano da volume_m3_con_carri, n_carri, pieni_vuoti_ratio e
+dal numero di cerchi. Per n_carri=0 "senza carri" coincide con "con carri".
 """
 from __future__ import annotations
 
