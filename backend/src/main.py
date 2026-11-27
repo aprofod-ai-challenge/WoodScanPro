@@ -1,7 +1,6 @@
 import base64
 import shutil
 import tempfile
-import threading
 from pathlib import Path
 from typing import Annotated
 
@@ -13,6 +12,7 @@ from fastapi.responses import RedirectResponse, Response
 from numpy.typing import NDArray
 
 import cataste
+import services
 from db import init_db
 from schemas import (
     EstimateRequest,
@@ -23,7 +23,6 @@ from schemas import (
     PredictResponse,
 )
 from stitcher import Stitcher
-from tiled_inference import TiledInference
 from volume_estimator import VolumeEstimate, VolumeEstimator
 
 app = FastAPI()
@@ -43,8 +42,8 @@ init_db()
 # Router per la gestione cataste (CRUD + orchestrator + SSE).
 app.include_router(cataste.router)
 
-model = TiledInference()
-predict_lock = threading.Lock()
+# Il modello YOLO vive nel service layer: istanza unica, lazy e con lock
+# condiviso con l'orchestrator (cataste.py). Qui /predict ci passa.
 
 
 @app.get("/", include_in_schema=False)
@@ -114,8 +113,7 @@ def predict(file: Annotated[UploadFile, File()]) -> PredictResponse:
     if image is None:
         raise HTTPException(400, "Invalid image")
 
-    with predict_lock:
-        masks = model.predict(image)
+    masks = services.predict_masks(image)
 
     encoded_masks = []
     for mask in masks:
