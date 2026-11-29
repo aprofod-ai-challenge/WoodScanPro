@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Debug — carica foto</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block">
+    <link rel="stylesheet" href="../style.css?v=aprofod-sidebar-v1-20261126">
+</head>
+<body>
+
+    <main class="app-shell" data-page="debug">
+        <div class="page-frame page-frame--dashboard">
+
+            <!-- ====== sidebar ====== -->
+            <aside class="sidebar">
+                <div class="sidebar-header">
+                    <img class="sidebar-logo-image" src="../assets/aprofod-logo.png" alt="Agenzia provinciale delle foreste demaniali">
+                </div>
+
+                <nav class="sidebar-nav">
+                    <a href="./home.html" class="nav-item">
+                        <span class="icon">home</span>
+                        Home
+                    </a>
+                    <a href="./elaborazione.html" class="nav-item">
+                        <span class="icon">fact_check</span>
+                        Da elaborare
+                    </a>
+                    <a href="./archivio.html" class="nav-item">
+                        <span class="icon">inventory_2</span>
+                        Archivio
+                    </a>
+                    <a href="./statistiche.html" class="nav-item">
+                        <span class="icon">bar_chart</span>
+                        Statistiche
+                    </a>
+                    <a href="./debug.html" class="nav-item nav-item--active">
+                        <span class="icon icon--filled">science</span>
+                        Debug foto
+                    </a>
+                </nav>
+
+                <div class="sidebar-footer">
+                    <a href="#" class="nav-item">
+                        <span class="icon">logout</span>
+                        Esci
+                    </a>
+                    <div class="sidebar-user">
+                        <div class="sidebar-user-avatar">FR</div>
+                        <div class="sidebar-user-info">
+                            <span class="sidebar-user-name">Francesca Ricci</span>
+                            <span class="sidebar-user-role">Responsabile di zona</span>
+                        </div>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- ====== contenuto ====== -->
+            <main class="page-main">
+
+                <header class="page-header">
+                    <div class="page-header-title">
+                        <span class="page-header-eyebrow">Modalità di test</span>
+                        <h1 class="page-title">Debug — carica foto</h1>
+                        <p class="page-subtitle">Carica una foto già pronta (es. una scheda Timbeter o un'immagine stitched di prova) per saltare lo stitching e aprire l'editor direttamente sui risultati del modello.</p>
+                    </div>
+                </header>
+
+                <section class="card form-section" style="max-width: 640px;">
+                    <h2 class="card-title">Carica un'immagine</h2>
+                    <form id="debug-form" class="form-grid-2" onsubmit="return submitDebugUpload(event)">
+                        <label class="form-field form-field--wide">
+                            <span class="form-label">Codice catasta</span>
+                            <input class="input" name="codice" placeholder="Es. 2S26-sez1" required>
+                        </label>
+                        <label class="form-field form-field--wide">
+                            <span class="form-label">Immagine</span>
+                            <input class="input" type="file" name="image" accept="image/*" required>
+                            <span class="form-hint">Png / jpg. Il modello la userà direttamente, senza stitching.</span>
+                        </label>
+                        <div class="form-field form-field--wide" style="flex-direction: row; justify-content: flex-end; gap: 12px;">
+                            <button type="submit" class="btn btn--primary">
+                                <span class="icon icon--sm">cloud_upload</span>
+                                Elabora
+                            </button>
+                        </div>
+                        <span class="form-hint form-field--wide" data-el="debug-status" style="min-height: 20px;"></span>
+                    </form>
+                </section>
+
+            </main>
+        </div>
+    </main>
+
+    <script>
+        async function submitDebugUpload(event) {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const status = document.querySelector('[data-el="debug-status"]');
+            const button = form.querySelector('button[type="submit"]');
+            const codice = form.elements.codice.value.trim();
+            const image = form.elements.image.files[0];
+            if (!codice || !image) {
+                status.textContent = 'Inserisci codice e seleziona un\'immagine.';
+                return false;
+            }
+            button.disabled = true;
+            status.textContent = 'Elaborazione in corso (predict + fit-circles)… di solito 5-30s per immagine.';
+            const data = new FormData();
+            data.append('codice', codice);
+            data.append('image', image);
+            try {
+                const res = await fetch('http://127.0.0.1:8000/cataste/debug-image', { method: 'POST', body: data });
+                if (!res.ok) {
+                    const body = await res.json().catch(() => ({}));
+                    throw new Error(body.detail || `Errore server (${res.status})`);
+                }
+                const catasta = await res.json();
+                if (catasta.stato === 'failed') {
+                    throw new Error(catasta.error_message || 'Inferenza fallita');
+                }
+                // Al termine va direttamente all'editor della catasta appena creata.
+                window.location.href = `./elaborazione.html?id=${encodeURIComponent(catasta.id)}`;
+            } catch (err) {
+                status.textContent = `Elaborazione non riuscita: ${err.message}`;
+                button.disabled = false;
+            }
+            return false;
+        }
+    </script>
+</body>
+</html>

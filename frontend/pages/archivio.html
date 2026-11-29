@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Archivio</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block">
+    <link rel="stylesheet" href="../style.css?v=icons-ready-20261129">
+</head>
+<body>
+
+    <main class="app-shell" data-page="archivio">
+        <div class="page-frame page-frame--dashboard">
+
+            <!-- ====== sidebar ====== -->
+            <aside class="sidebar">
+                <div class="sidebar-header">
+                    <img class="sidebar-logo-image" src="../assets/aprofod-logo.png" alt="Agenzia provinciale delle foreste demaniali">
+                </div>
+
+                <nav class="sidebar-nav">
+                    <a href="./home.html" class="nav-item">
+                        <span class="icon">home</span>
+                        Home
+                    </a>
+                    <a href="./elaborazione.html" class="nav-item">
+                        <span class="icon">fact_check</span>
+                        Da elaborare
+                        <span class="nav-item-badge">3</span>
+                    </a>
+                    <a href="./archivio.html" class="nav-item nav-item--active">
+                        <span class="icon icon--filled">inventory_2</span>
+                        Archivio
+                    </a>
+                    <a href="./statistiche.html" class="nav-item">
+                        <span class="icon">bar_chart</span>
+                        Statistiche
+                    </a>
+                    <a href="./debug.html" class="nav-item">
+                        <span class="icon">science</span>
+                        Debug foto
+                    </a>
+                </nav>
+
+                <div class="sidebar-footer">
+                    <a href="#" class="nav-item">
+                        <span class="icon">logout</span>
+                        Esci
+                    </a>
+                    <div class="sidebar-user">
+                        <div class="sidebar-user-avatar">FR</div>
+                        <div class="sidebar-user-info">
+                            <span class="sidebar-user-name">Francesca Ricci</span>
+                            <span class="sidebar-user-role">Responsabile di zona</span>
+                        </div>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- ====== contenuto ====== -->
+            <main class="page-main">
+
+                <header class="page-header">
+                    <div class="page-header-title">
+                        <h1 class="page-title">Archivio</h1>
+                        <p class="page-subtitle">Le cataste confermate, condivise con tutta la squadra.</p>
+                    </div>
+                    <button class="btn--round" aria-label="Notifiche">
+                        <span class="icon">notifications</span>
+                        <span class="btn-round-badge"></span>
+                    </button>
+                </header>
+
+                <!-- ====== zone filter ====== -->
+                <div class="form-field">
+                    <span class="section-label">Zone</span>
+                    <div class="zone-grid">
+                        <button type="button" class="zone-filter zone-filter--active" data-archive-zone="">
+                            <span class="zone-filter-icon">
+                                <span class="icon">folder_copy</span>
+                            </span>
+                            <span>
+                                <span class="zone-filter-name">Tutte le zone</span><br>
+                                <span class="zone-filter-stats" data-zone-stats="">—</span>
+                            </span>
+                        </button>
+                        <button type="button" class="zone-filter" data-archive-zone="Foresta demaniale di Cadino">
+                            <span class="zone-filter-icon"><span class="icon">folder</span></span>
+                            <span>
+                                <span class="zone-filter-name">F. D. di Cadino</span><br>
+                                <span class="zone-filter-stats" data-zone-stats="Foresta demaniale di Cadino">—</span>
+                            </span>
+                        </button>
+                        <button type="button" class="zone-filter" data-archive-zone="Foresta demaniale di Paneveggio">
+                            <span class="zone-filter-icon"><span class="icon">folder</span></span>
+                            <span>
+                                <span class="zone-filter-name">F. D. di Paneveggio</span><br>
+                                <span class="zone-filter-stats" data-zone-stats="Foresta demaniale di Paneveggio">—</span>
+                            </span>
+                        </button>
+                        <button type="button" class="zone-filter" data-archive-zone="Foresta demaniale di San Martino di Castrozza">
+                            <span class="zone-filter-icon"><span class="icon">folder</span></span>
+                            <span>
+                                <span class="zone-filter-name">F. D. di S. Martino di Castrozza</span><br>
+                                <span class="zone-filter-stats" data-zone-stats="Foresta demaniale di San Martino di Castrozza">—</span>
+                            </span>
+                        </button>
+                        <button type="button" class="zone-filter" data-archive-zone="Foresta demaniale di Valzanca">
+                            <span class="zone-filter-icon"><span class="icon">folder</span></span>
+                            <span>
+                                <span class="zone-filter-name">F. D. di Valzanca</span><br>
+                                <span class="zone-filter-stats" data-zone-stats="Foresta demaniale di Valzanca">—</span>
+                            </span>
+                        </button>
+                        <button type="button" class="zone-filter" data-archive-zone="Foresta demaniale di Valsorda">
+                            <span class="zone-filter-icon"><span class="icon">folder</span></span>
+                            <span>
+                                <span class="zone-filter-name">F. D. di Valsorda</span><br>
+                                <span class="zone-filter-stats" data-zone-stats="Foresta demaniale di Valsorda">—</span>
+                            </span>
+                        </button>
+                        <button type="button" class="zone-filter" data-archive-zone="Foresta demaniale del monte Bondone">
+                            <span class="zone-filter-icon"><span class="icon">folder</span></span>
+                            <span>
+                                <span class="zone-filter-name">F. D. del monte Bondone</span><br>
+                                <span class="zone-filter-stats" data-zone-stats="Foresta demaniale del monte Bondone">—</span>
+                            </span>
+                        </button>
+                        <button type="button" class="zone-filter" data-archive-zone="Foresta demaniale di Campobrun">
+                            <span class="zone-filter-icon"><span class="icon">folder</span></span>
+                            <span>
+                                <span class="zone-filter-name">F. D. di Campobrun</span><br>
+                                <span class="zone-filter-stats" data-zone-stats="Foresta demaniale di Campobrun">—</span>
+                            </span>
+                        </button>
+                        <button type="button" class="zone-filter" data-archive-zone="Foresta demaniale della Scanuppia">
+                            <span class="zone-filter-icon"><span class="icon">folder</span></span>
+                            <span>
+                                <span class="zone-filter-name">F. D. della Scanuppia</span><br>
+                                <span class="zone-filter-stats" data-zone-stats="Foresta demaniale della Scanuppia">—</span>
+                            </span>
+                        </button>
+                        <button type="button" class="zone-filter" data-archive-zone="Foresta demaniale di Monte San Pietro">
+                            <span class="zone-filter-icon"><span class="icon">folder</span></span>
+                            <span>
+                                <span class="zone-filter-name">F. D. di Monte San Pietro</span><br>
+                                <span class="zone-filter-stats" data-zone-stats="Foresta demaniale di Monte San Pietro">—</span>
+                            </span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- ====== filter bar ====== -->
+                <section class="card filter-bar">
+                    <div class="filter-bar-row">
+                        <label class="filter-bar-search">
+                            <span class="icon icon--muted">search</span>
+                            <input class="filter-bar-search-input" data-archive-search placeholder="Cerca per codice catasta">
+                        </label>
+                        <label class="sort-wrap">
+                            <span class="sort-wrap-label">Ordina</span>
+                            <select class="select" data-archive-sort>
+                                <option value="recenti">Più recenti</option>
+                                <option value="vecchie">Meno recenti</option>
+                                <option value="volume-">Volume maggiore</option>
+                                <option value="volume+">Volume minore</option>
+                            </select>
+                            <span class="icon select-chevron">expand_more</span>
+                        </label>
+                    </div>
+
+                    <div class="filter-bar-row">
+                        <label class="form-field">
+                            <span class="form-label form-label--sm">Categoria</span>
+                            <div class="select-wrap">
+                                <select class="select select--sm" data-archive-category>
+                                    <option value="">Tutte le categorie</option>
+                                    <option value="schianti-vento">Legname da schianti da vento</option>
+                                    <option value="schianti-neve">Legname da schianti da neve</option>
+                                    <option value="ripresa-ordinaria">Da ripresa ordinaria</option>
+                                    <option value="bostrico">Bostrico</option>
+                                    <option value="altro">Altro</option>
+                                </select>
+                                <span class="icon select-chevron select-chevron--sm">expand_more</span>
+                            </div>
+                        </label>
+
+                        <label class="form-field">
+                            <span class="form-label form-label--sm">Specie</span>
+                            <div class="select-wrap">
+                                <select class="select select--sm" data-archive-species>
+                                    <option value="">Tutte le specie</option>
+                                    <option>Abete (misto con bianco)</option>
+                                    <option>Abete rosso</option>
+                                    <option>Larice</option>
+                                    <option>Faggio</option>
+                                </select>
+                                <span class="icon select-chevron select-chevron--sm">expand_more</span>
+                            </div>
+                        </label>
+
+                        <label class="form-field">
+                            <span class="form-label form-label--sm">Assortimento</span>
+                            <div class="select-wrap">
+                                <select class="select select--sm" data-archive-assortimento>
+                                    <option value="">Tutti gli assortimenti</option>
+                                </select>
+                                <span class="icon select-chevron select-chevron--sm">expand_more</span>
+                            </div>
+                        </label>
+
+                        <label class="form-field">
+                            <span class="form-label form-label--sm">Classificazione</span>
+                            <div class="select-wrap">
+                                <select class="select select--sm" data-archive-classificazione>
+                                    <option value="">Tutte le classificazioni</option>
+                                    <option value="b">B</option>
+                                    <option value="c">C</option>
+                                    <option value="d">D</option>
+                                </select>
+                                <span class="icon select-chevron select-chevron--sm">expand_more</span>
+                            </div>
+                        </label>
+
+                        <div class="form-field">
+                            <span class="form-label form-label--sm">Periodo</span>
+                            <div class="date-range">
+                                <input type="date" class="date-input" aria-label="Dal" data-archive-from>
+                                <span class="date-range-sep">–</span>
+                                <input type="date" class="date-input" aria-label="Al" data-archive-to>
+                            </div>
+                        </div>
+
+                        <button type="button" class="filter-clear" data-archive-clear>
+                            <span class="icon icon--sm">filter_alt_off</span>
+                            Azzera filtri
+                        </button>
+                    </div>
+                </section>
+
+                <!-- ====== risultati ====== -->
+                <div class="results-summary">
+                    <span class="results-count" data-field="archive-results-count">Caricamento archivio…</span>
+                    <span class="results-count-sub" data-field="archive-results-sub"></span>
+                    <div data-field="archive-active-filters" class="archive-active-filters"></div>
+                    <div class="export-group">
+                        <span class="export-note">Esporta le cataste visibili</span>
+                        <button class="export-btn">
+                            <span class="icon icon--sm">table_view</span>
+                            CSV
+                        </button>
+                        <button class="export-btn">
+                            <span class="icon icon--sm">picture_as_pdf</span>
+                            PDF
+                        </button>
+                    </div>
+                </div>
+
+                <!-- ====== tabella cataste ====== -->
+                <section class="card archivio-table" data-list="archived">
+                    <div class="archivio-table-head">
+                        <span></span>
+                        <span>Catasta</span>
+                        <span>Data</span>
+                        <span>Categoria</span>
+                        <span class="table-cell--right">Tronchi</span>
+                        <span class="table-cell--right">Volume</span>
+                        <span class="table-cell--right">Diametro medio</span>
+                        <span class="table-cell--right">Pieni / vuoti</span>
+                        <span></span>
+                    </div>
+
+                    <div class="archivio-table-row" role="button" tabindex="0">
+                        <div class="catasta-thumbnail"></div>
+                        <div>
+                            <div class="catasta-row-code">12/2015</div>
+                            <div class="catasta-row-sub">Paneveggio</div>
+                        </div>
+                        <span class="table-row-muted">12 nov 2026</span>
+                        <span><span class="badge badge--danger">Bostrico</span></span>
+                        <span class="table-cell--right">187</span>
+                        <span class="table-cell--right-strong">46,1 m³</span>
+                        <span class="table-cell--right">28 cm</span>
+                        <div class="progress-inline">
+                            <div class="progress-inline-track">
+                                <div class="progress-inline-fill" style="--p: 62%"></div>
+                            </div>
+                            <span>62%</span>
+                        </div>
+                        <span class="icon icon--muted">chevron_right</span>
+                    </div>
+
+                    <div class="archivio-table-row" role="button" tabindex="0">
+                        <div class="catasta-thumbnail"></div>
+                        <div>
+                            <div class="catasta-row-code">3c/2015</div>
+                            <div class="catasta-row-sub">Paneveggio</div>
+                        </div>
+                        <span class="table-row-muted">28 ott 2026</span>
+                        <span><span class="badge badge--danger">Bostrico</span></span>
+                        <span class="table-cell--right">210</span>
+                        <span class="table-cell--right-strong">43,5 m³</span>
+                        <span class="table-cell--right">26 cm</span>
+                        <div class="progress-inline">
+                            <div class="progress-inline-track">
+                                <div class="progress-inline-fill" style="--p: 61%"></div>
+                            </div>
+                            <span>61%</span>
+                        </div>
+                        <span class="icon icon--muted">chevron_right</span>
+                    </div>
+
+                    <div class="archivio-table-row" role="button" tabindex="0">
+                        <div class="catasta-thumbnail"></div>
+                        <div>
+                            <div class="catasta-row-code">52/2015</div>
+                            <div class="catasta-row-sub">Paneveggio</div>
+                        </div>
+                        <span class="table-row-muted">14 ott 2026</span>
+                        <span><span class="badge badge--danger">Bostrico</span></span>
+                        <span class="table-cell--right">75</span>
+                        <span class="table-cell--right-strong">18,9 m³</span>
+                        <span class="table-cell--right">28 cm</span>
+                        <div class="progress-inline">
+                            <div class="progress-inline-track">
+                                <div class="progress-inline-fill" style="--p: 58%"></div>
+                            </div>
+                            <span>58%</span>
+                        </div>
+                        <span class="icon icon--muted">chevron_right</span>
+                    </div>
+                </section>
+
+                <dialog class="archive-modal" data-el="archive-modal" aria-label="Scheda catasta archiviata">
+                    <div class="archive-modal-shell">
+                        <header class="archive-modal-header">
+                            <div>
+                                <span class="workbench-breadcrumb">Archivio · Scheda modificabile</span>
+                                <h2 class="card-title">Catasta <span data-el="archive-modal-code">—</span></h2>
+                            </div>
+                            <div class="archive-modal-actions">
+                                <button type="button" class="btn btn--outline" data-action="archive-export-csv">Esporta CSV</button>
+                                <button type="button" class="btn btn--outline" data-action="archive-export-pdf">Esporta PDF</button>
+                                <button type="button" class="btn btn--outline" data-action="archive-open-editor">
+                                    <span class="icon icon--sm">edit</span>
+                                    Apri in editor
+                                </button>
+                                <button type="button" class="btn btn--danger" data-action="archive-delete">
+                                    <span class="icon icon--sm">delete</span>
+                                    Elimina
+                                </button>
+                                <button type="button" class="btn btn--primary" data-action="archive-save">Salva</button>
+                            </div>
+                            <button type="button" class="btn--round" data-action="archive-close" aria-label="Chiudi scheda">
+                                <span class="icon">close</span>
+                            </button>
+                        </header>
+                        <div class="archive-modal-body" data-el="archive-modal-body">
+                            <p class="archive-modal-loading">Caricamento scheda…</p>
+                        </div>
+                        <footer class="archive-modal-footer">
+                            <span class="archive-modal-status" data-el="archive-modal-status" role="status"></span>
+                        </footer>
+                    </div>
+                </dialog>
+
+            </main>
+        </div>
+    </main>
+
+    <script src="../vendor/html2pdf.bundle.min.js?v=0.10.1"></script>
+    <script type="module" src="../app.js?v=icons-ready-20261129"></script>
+</body>
+</html>
