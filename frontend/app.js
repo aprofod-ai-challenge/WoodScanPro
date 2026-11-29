@@ -24,7 +24,7 @@ import {
     startProcessing,
     stitchedUrl,
     thumbnailUrl,
-} from './api.js?v=icons-ready-20261129';
+} from './api.js?v=tar-upload-20261129';
 
 /* ============================================================
    Mock di fallback (card senza data-live, grafici statistiche)

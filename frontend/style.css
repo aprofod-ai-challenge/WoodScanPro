@@ -3165,6 +3165,33 @@ body:has(.card--fullscreen)::before {
     padding-top: 8px;
 }
 
+.upload-mode-choices {
+    display: flex;
+    gap: 8px;
+}
+
+.upload-mode-choice {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1;
+    padding: 10px 12px;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 14px;
+    transition: border-color 0.12s, background-color 0.12s;
+}
+
+.upload-mode-choice:has(input:checked) {
+    border-color: var(--color-primary);
+    background-color: var(--color-primary-soft, rgba(0, 0, 0, 0.03));
+}
+
+.upload-mode-choice input[type="radio"] {
+    accent-color: var(--color-primary);
+}
+
 /* ============================================================
    Editor toolbar (modi di interazione: seleziona / aggiungi / pan)
    ============================================================ */

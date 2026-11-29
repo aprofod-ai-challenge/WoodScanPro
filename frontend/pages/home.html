@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block">
-    <link rel="stylesheet" href="../style.css?v=icons-ready-20261129">
+    <link rel="stylesheet" href="../style.css?v=tar-upload-20261129">
 </head>
 <body>
 
@@ -101,24 +101,48 @@
                                 <span class="form-label">Codice catasta</span>
                                 <input class="input" name="codice" placeholder="Es. 05BR26" required>
                             </label>
-                            <label class="form-field">
-                                <span class="form-label">Video</span>
-                                <input class="input" type="file" name="video" accept="video/*" required>
-                            </label>
-                            <label class="form-field">
-                                <span class="form-label">
-                                    Calibrazione fotocamera
-                                    <span class="form-label-note">opzionale</span>
-                                </span>
-                                <input class="input" type="file" name="calibration" accept="application/json,.json">
-                            </label>
-                            <label class="form-field">
-                                <span class="form-label">
-                                    Dati orientamento
-                                    <span class="form-label-note">opzionale</span>
-                                </span>
-                                <input class="input" type="file" name="orientation" accept="application/json,.json">
-                            </label>
+                            <div class="form-field upload-mode">
+                                <span class="form-label">Cosa vuoi caricare?</span>
+                                <div class="upload-mode-choices">
+                                    <label class="upload-mode-choice">
+                                        <input type="radio" name="upload-mode" value="video" checked>
+                                        <span>Video (mp4)</span>
+                                    </label>
+                                    <label class="upload-mode-choice">
+                                        <input type="radio" name="upload-mode" value="tar">
+                                        <span>Archivio tar</span>
+                                    </label>
+                                </div>
+                            </div>
+                            <div data-upload-mode-panel="video">
+                                <label class="form-field">
+                                    <span class="form-label">Video</span>
+                                    <input class="input" type="file" name="video" accept="video/*" required>
+                                </label>
+                                <label class="form-field">
+                                    <span class="form-label">
+                                        Calibrazione fotocamera
+                                        <span class="form-label-note">opzionale</span>
+                                    </span>
+                                    <input class="input" type="file" name="calibration" accept="application/json,.json">
+                                </label>
+                                <label class="form-field">
+                                    <span class="form-label">
+                                        Dati orientamento
+                                        <span class="form-label-note">opzionale</span>
+                                    </span>
+                                    <input class="input" type="file" name="orientation" accept="application/json,.json">
+                                </label>
+                            </div>
+                            <div data-upload-mode-panel="tar" hidden>
+                                <label class="form-field">
+                                    <span class="form-label">
+                                        Archivio tar
+                                        <span class="form-label-note">contiene video + sidecar</span>
+                                    </span>
+                                    <input class="input" type="file" name="tar" accept=".tar,application/x-tar">
+                                </label>
+                            </div>
                             <div class="upload-dialog-foot">
                                 <button type="button" class="btn btn--ghost" data-action="upload-close">Annulla</button>
                                 <button type="submit" class="btn btn--primary">
@@ -553,30 +577,60 @@
         }, 1200);
     </script>
                     <script>
+                        // Toggle modalità video/tar: mostra il pannello corretto
+                        // e aggiusta il required del file input attivo.
+                        document.querySelectorAll('input[name="upload-mode"]').forEach(radio => {
+                            radio.addEventListener('change', e => {
+                                const mode = e.target.value;
+                                document.querySelectorAll('[data-upload-mode-panel]').forEach(panel => {
+                                    const active = panel.dataset.uploadModePanel === mode;
+                                    panel.hidden = !active;
+                                });
+                                const videoInput = document.querySelector('input[name="video"]');
+                                const tarInput = document.querySelector('input[name="tar"]');
+                                if (videoInput) videoInput.required = mode === 'video';
+                                if (tarInput) tarInput.required = mode === 'tar';
+                            });
+                        });
+
                         async function submitCatastaUpload(event) {
                             event.preventDefault();
                             const form = event.currentTarget;
                             const error = document.querySelector('[data-el="upload-error"]');
                             const button = form.querySelector('button[type="submit"]');
                             const codice = form.elements.codice.value.trim();
-                            const video = form.elements.video.files[0];
-                            // Sidecar opzionali per lo Stitcher
-                            const calibration = form.elements.calibration?.files?.[0] || null;
-                            const orientation = form.elements.orientation?.files?.[0] || null;
-                            if (!codice || !video) {
-                                error.textContent = 'Inserisci il codice e seleziona un video.';
-                                return false;
+                            const mode = form.querySelector('input[name="upload-mode"]:checked')?.value || 'video';
+
+                            const data = new FormData();
+                            data.append('codice', codice);
+                            let endpoint;
+
+                            if (mode === 'tar') {
+                                const tar = form.elements.tar?.files?.[0] || null;
+                                if (!codice || !tar) {
+                                    error.textContent = 'Inserisci il codice e seleziona un archivio .tar.';
+                                    return false;
+                                }
+                                data.append('tar', tar);
+                                endpoint = 'http://127.0.0.1:8000/cataste/upload-tar';
+                            } else {
+                                const video = form.elements.video.files[0];
+                                const calibration = form.elements.calibration?.files?.[0] || null;
+                                const orientation = form.elements.orientation?.files?.[0] || null;
+                                if (!codice || !video) {
+                                    error.textContent = 'Inserisci il codice e seleziona un video.';
+                                    return false;
+                                }
+                                data.append('video', video);
+                                if (calibration) data.append('calibration', calibration);
+                                if (orientation) data.append('orientation', orientation);
+                                endpoint = 'http://127.0.0.1:8000/cataste';
                             }
 
                             button.disabled = true;
                             error.textContent = 'Caricamento in corso...';
-                            const data = new FormData();
-                            data.append('codice', codice);
-                            data.append('video', video);
-                            if (calibration) data.append('calibration', calibration);
-                            if (orientation) data.append('orientation', orientation);
                             try {
-                                const response = await fetch('http://127.0.0.1:8000/cataste', { method: 'POST', body: data });
+                                const response = await fetch(endpoint, { method: 'POST', body: data });
                                 if (!response.ok) {
                                     const body = await response.json().catch(() => ({}));
                                     throw new Error(body.detail || `Errore server (${response.status})`);
@@ -591,6 +645,6 @@
                             return false;
                         }
                     </script>
-                    <script type="module" src="../app.js?v=icons-ready-20261129"></script>
+                    <script type="module" src="../app.js?v=tar-upload-20261129"></script>
 </body>
 </html>
