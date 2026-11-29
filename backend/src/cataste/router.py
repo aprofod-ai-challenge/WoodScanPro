@@ -370,6 +370,74 @@ async def upload_video(
     return CatastaRead.from_orm_row(catasta)
 
 
+@router.post("/upload-tar", response_model=CatastaRead, status_code=201)
+async def upload_tar(
+    tar: UploadFile = File(...),
+    codice: str = Form(...),
+    zona: Optional[str] = Form(None),
+    session: Session = Depends(get_session),
+):
+    """Upload di un archivio .tar che contiene video + sidecar.
+
+    Stesso formato dei tar prodotti da WoodScanPro / importati da Cloudflare:
+    cerca dentro un `.mp4` (obbligatorio), un `*.calibration.json` e un
+    `*.orientation.json` (entrambi opzionali). Non valida gli schemi: ci
+    si fida del tar, eventuali errori emergono a valle nello stitching.
+    """
+    if not (tar.filename or "").lower().endswith(".tar"):
+        raise HTTPException(400, "File must be a .tar archive")
+
+    catasta = Catasta(codice=codice, zona=zona)
+    video_path = DATA_DIR / "videos" / f"{catasta.id}.mp4"
+    thumb_path = DATA_DIR / "thumbnails" / f"{catasta.id}.jpg"
+    calibration_path = DATA_DIR / "videos" / f"{catasta.id}.calibration.json"
+    orientation_path = DATA_DIR / "videos" / f"{catasta.id}.orientation.json"
+
+    with tempfile.NamedTemporaryFile(suffix=".tar", delete=False) as tmp:
+        tar_path = Path(tmp.name)
+        shutil.copyfileobj(tar.file, tmp)
+
+    try:
+        with tarfile.open(tar_path, "r") as archive:
+            for member in archive.getmembers():
+                name = Path(member.name).name
+                if name.endswith(".mp4"):
+                    dest = video_path
+                elif name.endswith(".orientation.json"):
+                    dest = orientation_path
+                elif name.endswith("-calibration.json") or name.endswith(".calibration.json"):
+                    dest = calibration_path
+                else:
+                    continue
+                src = archive.extractfile(member)
+                if src is None:
+                    continue
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                with dest.open("wb") as f:
+                    shutil.copyfileobj(src, f)
+    except tarfile.TarError as exc:
+        raise HTTPException(400, f"Archivio non leggibile: {exc}") from exc
+    finally:
+        tar_path.unlink(missing_ok=True)
+
+    if not video_path.exists():
+        raise HTTPException(400, "Nel tar manca il file .mp4")
+    catasta.video_filename = video_path.name
+
+    try:
+        frame = extract_first_frame(video_path)
+        if frame is not None:
+            cv2.imwrite(str(thumb_path), frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
+            catasta.thumbnail_filename = thumb_path.name
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Thumbnail extraction failed for %s: %s", catasta.id, exc)
+
+    session.add(catasta)
+    session.commit()
+    session.refresh(catasta)
+    return CatastaRead.from_orm_row(catasta)
+
+
 @router.patch("/{catasta_id}", response_model=CatastaEditorRead)
 def patch_catasta(
     catasta_id: str,
