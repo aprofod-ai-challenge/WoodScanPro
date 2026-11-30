@@ -119,13 +119,17 @@ class VolumeEstimator:
         closed_mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel, iterations=1)
 
         contours = cv2.findContours(
-            closed_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE
+            closed_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
         )[0]
 
         if not contours:
             raise ValueError("No contours found in the combined mask")
 
         contour = max(contours, key=cv2.contourArea)
+
+        epsilon = 0.00012 * cv2.arcLength(contour, True)
+        contour = cv2.approxPolyDP(contour, epsilon, True)
+
         pts = contour.reshape(-1, 2)
         return [Point(x=int(x), y=int(y)) for x, y in pts]
 
