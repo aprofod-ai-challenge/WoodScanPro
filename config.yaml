@@ -1,0 +1,11 @@
+account_id: 852d1480edb60924bd0516e8154326c7
+
+d1:
+  database_id: 5c231a7e-0379-4f84-87bd-e0e7fa68f377
+  token: "..."
+  tabella: scansioni
+
+r2:
+  bucket: woodscan-videos
+  access_key: "..."
+  secret_key: "..."
