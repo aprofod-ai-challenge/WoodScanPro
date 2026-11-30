@@ -1,7 +1,8 @@
-import io
 import tarfile
+import tempfile
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 import boto3
@@ -10,14 +11,14 @@ import yaml
 
 
 @dataclass
-class Catasta:
+class CatastaD1:
     id: str              # codice della scansione
     data: datetime       # quando è stata fatta
     archivio: str        # nome del tar su R2 (<id>.tar)
 
 
 class CloudflareClient:
-    """Accesso alle cataste: metadati su D1, archivi .tar su R2."""
+    """Legge, scarica e rimuove le cataste caricate dall'app."""
 
     def __init__(self, config_path: str) -> None:
         # Lettura del file di configurazione
@@ -50,28 +51,30 @@ class CloudflareClient:
             raise RuntimeError(data["errors"])
         return data["result"][0]["results"]
 
-    def lista_cataste(self) -> list[Catasta]:
+    def lista_cataste(self) -> list[CatastaD1]:
         """Tutte le cataste registrate su D1."""
         righe = self.query(f"SELECT id, data, archivio FROM {self.tabella}")
-        return [Catasta(r["id"], datetime.fromisoformat(r["data"]), r["archivio"]) for r in righe]
+        return [CatastaD1(r["id"], datetime.fromisoformat(r["data"]), r["archivio"]) for r in righe]
 
-    def scarica_catasta(self, id: str) -> tuple[bytes, bytes, bytes]:
-        """Scarica <id>.tar da R2 e restituisce (video, calibrazione, orientation)."""
-        archivio = self.s3.get_object(Bucket=self.bucket, Key=f"{id}.tar")["Body"].read()
+    def scarica_catasta(self, id: str) -> tuple[Path | None, Path | None, Path | None]:
+        """Scarica <id>.tar da R2 e lo estrae in una cartella temporanea.
 
-        video = calibrazione = orientation = b""
-        with tarfile.open(fileobj=io.BytesIO(archivio)) as tar:
-            for f in tar.getmembers():
-                if not f.isfile():
-                    continue
-                contenuto = tar.extractfile(f).read()
-                # Il file si riconosce dal nome; quello che non è calibrazione né orientation è il video
-                if "calib" in f.name.lower():
-                    calibrazione = contenuto
-                elif "orient" in f.name.lower():
-                    orientation = contenuto
-                else:
-                    video = contenuto
+        Restituisce i percorsi di (video, calibrazione, orientation).
+        La cartella non si cancella da sola: shutil.rmtree(percorso.parent) quando non serve più.
+        """
+        # Cartella temporanea di sistema (su Windows dentro %TEMP%)
+        cartella = Path(tempfile.mkdtemp(prefix=f"{id}_"))
+        tar_path = cartella / f"{id}.tar"
+
+        # Download ed estrazione; dopo il tar non serve più
+        self.s3.download_file(self.bucket, f"{id}.tar", str(tar_path))
+        with tarfile.open(tar_path) as tar:
+            tar.extractall(cartella, filter="data")
+        tar_path.unlink()
+
+        video = next(cartella.rglob("*.mp4"), None)
+        calibrazione = next(cartella.rglob("calib*.json"), None)
+        orientation = next(cartella.rglob("*orientation*.json"), None)
         return video, calibrazione, orientation
 
     def rimuovi_catasta(self, id: str) -> None:
@@ -82,5 +85,11 @@ class CloudflareClient:
 
 if __name__ == "__main__":
     client = CloudflareClient("config.yaml")
+
     for catasta in client.lista_cataste():
         print(catasta)
+
+    video, calibrazione, orientation = client.scarica_catasta("test01")
+    print(video)
+    print(calibrazione)
+    print(orientation)
