@@ -17,7 +17,7 @@ import yaml
 class CatastaD1:
     id: str              # codice della scansione
     data: datetime       # quando è stata fatta
-    archivio: str        # nome del tar su R2 (<id>.tar)
+    nome_archivio: str   # nome del tar su R2 (<id>.tar)
 
 
 class CloudflareClient:
