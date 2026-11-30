@@ -1,3 +1,6 @@
+"""Client per le cataste WoodScan su Cloudflare: metadati su D1, archivi .tar su R2."""
+
+import shutil
 import tarfile
 import tempfile
 from dataclasses import dataclass
@@ -43,6 +46,9 @@ class CloudflareClient:
             region_name="auto",
         )
 
+        # Cartella locale delle cataste scaricate
+        self.cartella_dati = Path(config["cartella_dati"]).resolve()
+
     def query(self, sql: str, params: list[Any] | None = None) -> list[dict[str, Any]]:
         """Esegue una query su D1 e restituisce le righe come dizionari."""
         r = requests.post(self.d1_url, headers=self.headers, json={"sql": sql, "params": params or []}, timeout=30)
@@ -57,20 +63,27 @@ class CloudflareClient:
         return [CatastaD1(r["id"], datetime.fromisoformat(r["data"]), r["archivio"]) for r in righe]
 
     def scarica_catasta(self, id: str) -> tuple[Path | None, Path | None, Path | None]:
-        """Scarica <id>.tar da R2 e lo estrae in una cartella temporanea.
-
-        Restituisce i percorsi di (video, calibrazione, orientation).
-        La cartella non si cancella da sola: shutil.rmtree(percorso.parent) quando non serve più.
+        """Scarica <id>.tar da R2 in <cartella_dati>/<id> e restituisce i percorsi di
+        (video, calibrazione, orientation). Se la catasta è già stata scaricata la riusa.
         """
-        # Cartella temporanea di sistema (su Windows dentro %TEMP%)
-        cartella = Path(tempfile.mkdtemp(prefix=f"{id}_"))
-        tar_path = cartella / f"{id}.tar"
+        cartella = self.cartella_dati / id
 
-        # Download ed estrazione; dopo il tar non serve più
-        self.s3.download_file(self.bucket, f"{id}.tar", str(tar_path))
-        with tarfile.open(tar_path) as tar:
-            tar.extractall(cartella, filter="data")
-        tar_path.unlink()
+        if not cartella.exists():
+            # Si estrae in una cartella provvisoria e la si rinomina solo a lavoro finito:
+            # così una cartella <id> esistente è sempre completa
+            self.cartella_dati.mkdir(parents=True, exist_ok=True)
+            provvisoria = Path(tempfile.mkdtemp(prefix=f".{id}_", dir=self.cartella_dati))
+            try:
+                tar_path = provvisoria / f"{id}.tar"
+                self.s3.download_file(self.bucket, f"{id}.tar", str(tar_path))
+                with tarfile.open(tar_path) as tar:
+                    tar.extractall(provvisoria, filter="data")
+                tar_path.unlink()
+                provvisoria.rename(cartella)
+            except Exception:
+                shutil.rmtree(provvisoria, ignore_errors=True)
+                if not cartella.exists():   # nel frattempo può averla scaricata un'altra richiesta
+                    raise
 
         video = next(cartella.rglob("*.mp4"), None)
         calibrazione = next(cartella.rglob("calib*.json"), None)
@@ -78,9 +91,10 @@ class CloudflareClient:
         return video, calibrazione, orientation
 
     def rimuovi_catasta(self, id: str) -> None:
-        """Cancella <id>.tar da R2 e la riga corrispondente da D1."""
+        """Cancella <id>.tar da R2, la riga corrispondente da D1 e la copia locale."""
         self.s3.delete_object(Bucket=self.bucket, Key=f"{id}.tar")
         self.query(f"DELETE FROM {self.tabella} WHERE id = ?", [id])
+        shutil.rmtree(self.cartella_dati / id, ignore_errors=True)
 
 
 if __name__ == "__main__":

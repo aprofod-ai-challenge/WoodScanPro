@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from pydantic import BaseModel
 
 from cloudflare_client import CatastaD1
@@ -34,3 +36,9 @@ class EstimateRequest(BaseModel):
 
 class ListaCatasteResponse(BaseModel):
     cataste: list[CatastaD1]
+
+
+class ScaricaCatastaResponse(BaseModel):
+    video: Path | None
+    calibrazione: Path | None
+    orientation: Path | None

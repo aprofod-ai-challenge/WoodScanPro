@@ -3,7 +3,7 @@ import shutil
 import tempfile
 import threading
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated
 
 import cv2
 import numpy as np
@@ -21,6 +21,7 @@ from schemas import (
     FitContourResponse,
     ListaCatasteResponse,
     PredictResponse,
+    ScaricaCatastaResponse,
 )
 from stitcher import Stitcher
 from tiled_inference import TiledInference
@@ -179,11 +180,9 @@ def lista_cataste() -> ListaCatasteResponse:
     return ListaCatasteResponse(cataste=cloudflare.lista_cataste())
 
 
-@app.get("/cataste/{catasta_id}/{nome}")
-def scarica_catasta(
-    catasta_id: str,
-    nome: Literal["video", "calibrazione", "orientation"],
-):
+@app.get("/cataste/{catasta_id}")
+def scarica_catasta(catasta_id: str) -> ScaricaCatastaResponse:
+    """Scarica la catasta nella cartella dati (se non c'è già) e restituisce i percorsi dei file."""
     try:
         video, calibrazione, orientation = cloudflare.scarica_catasta(catasta_id)
     except ClientError as exc:
@@ -192,28 +191,11 @@ def scarica_catasta(
             detail="Woodpile not found.",
         ) from exc
 
-    file_path = {
-        "video": video,
-        "calibrazione": calibrazione,
-        "orientation": orientation,
-    }[nome]
-
-    try:
-        if file_path is None:
-            raise HTTPException(
-                status_code=404,
-                detail=f"File '{nome}' not found in archive.",
-            )
-
-        return Response(
-            content=file_path.read_bytes(),
-            media_type="video/mp4" if nome == "video" else "application/json",
-        )
-
-    finally:
-        for path in (video, calibrazione, orientation):
-            if path is not None:
-                shutil.rmtree(path.parent, ignore_errors=True)
+    return ScaricaCatastaResponse(
+        video=video,
+        calibrazione=calibrazione,
+        orientation=orientation,
+    )
 
 
 @app.delete("/cataste/{catasta_id}", status_code=204)
