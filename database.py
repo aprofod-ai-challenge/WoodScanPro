@@ -47,9 +47,9 @@ class CloudflareClient:
 
 
 if __name__ == "__main__":
-    D1_TOKEN = "cfat_9rW9vMZGMoKtt0wX6Pqpwjtffer9Y2P1bQIXbnX671ddd670"
-    R2_ACCESS_KEY = "efde1a8191ccc0c97d94d7cae77c43e1"
-    R2_SECRET_KEY = "2bf28f7a1b516abde35af3efa3f8adfacf145a8e7f7c0ee6a75335f1f8d58027"
+    D1_TOKEN = "..."
+    R2_ACCESS_KEY = "..."
+    R2_SECRET_KEY = "..."
 
     client = CloudflareClient(D1_TOKEN, R2_ACCESS_KEY, R2_SECRET_KEY)
     for riga in client.lista_cataste():
