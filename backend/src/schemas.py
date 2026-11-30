@@ -1,5 +1,6 @@
 from pydantic import BaseModel
 
+from cloudflare_client import CatastaD1
 from volume_estimator import Circle, CircleBase, DistanceMeasurement, Point
 
 
@@ -29,3 +30,7 @@ class EstimateRequest(BaseModel):
     contour: list[Point]
     measurement: DistanceMeasurement
     length: float
+
+
+class ListaCatasteResponse(BaseModel):
+    cataste: list[CatastaD1]

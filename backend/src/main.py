@@ -3,20 +3,23 @@ import shutil
 import tempfile
 import threading
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 import cv2
 import numpy as np
+from botocore.exceptions import ClientError
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import Response
 from numpy.typing import NDArray
 
+from cloudflare_client import CloudflareClient
 from schemas import (
     EstimateRequest,
     FitCirclesRequest,
     FitCirclesResponse,
     FitContourRequest,
     FitContourResponse,
+    ListaCatasteResponse,
     PredictResponse,
 )
 from stitcher import Stitcher
@@ -26,6 +29,7 @@ from volume_estimator import VolumeEstimate, VolumeEstimator
 app = FastAPI()
 model = TiledInference()
 predict_lock = threading.Lock()
+cloudflare = CloudflareClient("config.yaml")
 
 
 @app.post(path="/stitch")
@@ -168,3 +172,50 @@ def estimate(body: EstimateRequest) -> VolumeEstimate:
         ) from exc
 
     return result
+
+
+@app.get("/cataste")
+def lista_cataste() -> ListaCatasteResponse:
+    return ListaCatasteResponse(cataste=cloudflare.lista_cataste())
+
+
+@app.get("/cataste/{catasta_id}/{nome}")
+def scarica_catasta(
+    catasta_id: str,
+    nome: Literal["video", "calibrazione", "orientation"],
+):
+    try:
+        video, calibrazione, orientation = cloudflare.scarica_catasta(catasta_id)
+    except ClientError as exc:
+        raise HTTPException(
+            status_code=404,
+            detail="Woodpile not found.",
+        ) from exc
+
+    file_path = {
+        "video": video,
+        "calibrazione": calibrazione,
+        "orientation": orientation,
+    }[nome]
+
+    try:
+        if file_path is None:
+            raise HTTPException(
+                status_code=404,
+                detail=f"File '{nome}' not found in archive.",
+            )
+
+        return Response(
+            content=file_path.read_bytes(),
+            media_type="video/mp4" if nome == "video" else "application/json",
+        )
+
+    finally:
+        for path in (video, calibrazione, orientation):
+            if path is not None:
+                shutil.rmtree(path.parent, ignore_errors=True)
+
+
+@app.delete("/cataste/{catasta_id}", status_code=204)
+def rimuovi_catasta(catasta_id: str) -> None:
+    cloudflare.rimuovi_catasta(catasta_id)
