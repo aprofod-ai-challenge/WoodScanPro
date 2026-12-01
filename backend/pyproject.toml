@@ -12,13 +12,14 @@ dependencies = [
   "pycocotools>=2.0.11",
   "pydantic>=2.14.3",
   "sahi[onnx]>=0.14.0",
-  "ultralytics>=8.4.203",
 ]
 
 [project.optional-dependencies]
+cpu = ["torch", "torchvision", "ultralytics>=8.4.203"]
 rocm-gfx1032 = [
-  "torch[device-gfx1032]<2.14,",
-  "torchvision[device-gfx1032],",
+  "ultralytics>=8.4.203",
+  "torch[device-gfx1032]<2.14",
+  "torchvision[device-gfx1032]",
   "triton",
   "amd-torch-device-gfx1032",
   "amd-torchvision-device-gfx1032",
@@ -29,15 +30,29 @@ rocm-gfx1032 = [
 ]
 
 [[tool.uv.index]]
+name = "cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv]
+conflicts = [[{ extra = "cpu" }, { extra = "rocm-gfx1032" }]]
+
+
+[[tool.uv.index]]
 name = "rocm"
 url = "https://stable.repo.amd.com/rocm/whl-next/"
 explicit = true
 
 [tool.uv.sources]
-torch = { index = "rocm" }
-torchvision = { index = "rocm" }
-torchaudio = { index = "rocm" }
-triton = { index = "rocm" }
+torch = [
+  { index = "cpu", extra = "cpu" },
+  { index = "rocm", extra = "rocm-gfx1032" },
+]
+torchvision = [
+  { index = "cpu", extra = "cpu" },
+  { index = "rocm", extra = "rocm-gfx1032" },
+]
+triton = { index = "rocm", extra = "rocm-gfx1032" }
 amd-torch-device-gfx1032 = { index = "rocm" }
 amd-torchvision-device-gfx1032 = { index = "rocm" }
 rocm-sdk-device-gfx1032 = { index = "rocm" }
