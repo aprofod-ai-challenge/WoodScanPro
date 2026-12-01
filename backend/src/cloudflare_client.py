@@ -95,14 +95,3 @@ class CloudflareClient:
         self.s3.delete_object(Bucket=self.bucket, Key=f"{id}.tar")
         self.query(f"DELETE FROM {self.tabella} WHERE id = ?", [id])
         shutil.rmtree(self.cartella_dati / id, ignore_errors=True)
-
-if __name__ == "__main__":
-    client = CloudflareClient("config.yaml")
-
-    for catasta in client.lista_cataste():
-        print(catasta)
-
-    video, calibrazione, orientation = client.scarica_catasta("test01")
-    print(video)
-    print(calibrazione)
-    print(orientation)
