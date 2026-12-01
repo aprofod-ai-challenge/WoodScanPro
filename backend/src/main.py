@@ -180,24 +180,6 @@ def lista_cataste() -> ListaCatasteResponse:
     return ListaCatasteResponse(cataste=cloudflare.lista_cataste())
 
 
-@app.get("/cataste/{catasta_id}")
-def scarica_catasta(catasta_id: str) -> ScaricaCatastaResponse:
-    """Scarica la catasta nella cartella dati (se non c'è già) e restituisce i percorsi dei file."""
-    try:
-        video, calibrazione, orientation = cloudflare.scarica_catasta(catasta_id)
-    except ClientError as exc:
-        raise HTTPException(
-            status_code=404,
-            detail="Woodpile not found.",
-        ) from exc
-
-    return ScaricaCatastaResponse(
-        video=video,
-        calibrazione=calibrazione,
-        orientation=orientation,
-    )
-
-
 @app.delete("/cataste/{catasta_id}", status_code=204)
 def rimuovi_catasta(catasta_id: str) -> None:
     cloudflare.rimuovi_catasta(catasta_id)

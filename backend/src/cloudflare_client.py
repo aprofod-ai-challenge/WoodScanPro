@@ -46,8 +46,8 @@ class CloudflareClient:
             region_name="auto",
         )
 
-        # Cartella locale delle cataste scaricate
-        self.cartella_dati = Path(config["cartella_dati"]).resolve()
+        # Cataste scaricate nella cartella temporanea di sistema (su Windows %TEMP%\woodscan)
+        self.cartella_dati = Path(tempfile.gettempdir()) / "woodscan"
 
     def query(self, sql: str, params: list[Any] | None = None) -> list[dict[str, Any]]:
         """Esegue una query su D1 e restituisce le righe come dizionari."""
@@ -63,7 +63,7 @@ class CloudflareClient:
         return [CatastaD1(r["id"], datetime.fromisoformat(r["data"]), r["archivio"]) for r in righe]
 
     def scarica_catasta(self, id: str) -> tuple[Path | None, Path | None, Path | None]:
-        """Scarica <id>.tar da R2 in <cartella_dati>/<id> e restituisce i percorsi di
+        """Scarica <id>.tar da R2 in una cartella temporanea e restituisce i percorsi di
         (video, calibrazione, orientation). Se la catasta è già stata scaricata la riusa.
         """
         cartella = self.cartella_dati / id
@@ -95,7 +95,6 @@ class CloudflareClient:
         self.s3.delete_object(Bucket=self.bucket, Key=f"{id}.tar")
         self.query(f"DELETE FROM {self.tabella} WHERE id = ?", [id])
         shutil.rmtree(self.cartella_dati / id, ignore_errors=True)
-
 
 if __name__ == "__main__":
     client = CloudflareClient("config.yaml")
