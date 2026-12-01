@@ -3,7 +3,11 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from cloudflare_client import CatastaD1
-from volume_estimator import Circle, CircleBase, DistanceMeasurement, Point
+from volume_estimator import CircleBase, DistanceMeasurement, Point
+
+
+class StichRequest(BaseModel):
+    id_catasta: str
 
 
 class PredictResponse(BaseModel):

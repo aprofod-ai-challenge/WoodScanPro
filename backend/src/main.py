@@ -1,13 +1,9 @@
 import base64
-import shutil
-import tempfile
 import threading
-from pathlib import Path
 from typing import Annotated
 
 import cv2
 import numpy as np
-from botocore.exceptions import ClientError
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import Response
 from numpy.typing import NDArray
@@ -21,7 +17,7 @@ from schemas import (
     FitContourResponse,
     ListaCatasteResponse,
     PredictResponse,
-    ScaricaCatastaResponse,
+    StichRequest,
 )
 from stitcher import Stitcher
 from tiled_inference import TiledInference
@@ -33,55 +29,43 @@ predict_lock = threading.Lock()
 cloudflare = CloudflareClient("config.yaml")
 
 
-@app.post(path="/stitch")
-def upload_video(file: Annotated[UploadFile, File()]):
-    if not file.content_type or not file.content_type.startswith("video/"):
-        raise HTTPException(status_code=400, detail="File must be a video.")
-
-    if not file.filename:
+@app.post(path="/stitch_catasta")
+def stitch_catasta(body: StichRequest):
+    try:
+        video, calibrazione, orientation = cloudflare.scarica_catasta(body.id_catasta)
+    except Exception as exc:
+        print(exc)
         raise HTTPException(
-            status_code=400,
-            detail="Uploaded file must have a filename.",
-        )
-
-    file_path = None
+            status_code=500,
+            detail="Failed to download catasta.",
+        ) from exc
 
     try:
-        with tempfile.NamedTemporaryFile(
-            mode="wb",
-            suffix=Path(file.filename).suffix,
-            delete=False,
-        ) as buffer:
-            file_path = Path(buffer.name)
-            shutil.copyfileobj(file.file, buffer)
+        stitcher = Stitcher(
+            video_path=video,
+            calibration_path=calibrazione,
+            orientation_path=orientation,
+        )
+        image = stitcher.run()
+    except Exception as exc:
+        print(exc)
+        raise HTTPException(
+            status_code=500,
+            detail="Image stitching failed.",
+        ) from exc
 
-        try:
-            stitcher = Stitcher(file_path)
-            image = stitcher.run()
-        except Exception as exc:
-            raise HTTPException(
-                status_code=500,
-                detail="Image stitching failed.",
-            ) from exc
+    success, encoded = cv2.imencode(".png", image)
 
-        success, encoded = cv2.imencode(".png", image)
-
-        if not success:
-            raise HTTPException(
-                status_code=500,
-                detail="Image encoding failed.",
-            )
-
-        return Response(
-            content=encoded.tobytes(),
-            media_type="image/png",
+    if not success:
+        raise HTTPException(
+            status_code=500,
+            detail="Image encoding failed.",
         )
 
-    finally:
-        file.file.close()
-
-        if file_path is not None:
-            file_path.unlink(missing_ok=True)
+    return Response(
+        content=encoded.tobytes(),
+        media_type="image/png",
+    )
 
 
 @app.post("/predict")
