@@ -7,17 +7,21 @@ from typing import Annotated
 
 import cv2
 import numpy as np
+from botocore.exceptions import ClientError
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import Response
 from numpy.typing import NDArray
 
+from cloudflare_client import CloudflareClient
 from schemas import (
     EstimateRequest,
     FitCirclesRequest,
     FitCirclesResponse,
     FitContourRequest,
     FitContourResponse,
+    ListaCatasteResponse,
     PredictResponse,
+    ScaricaCatastaResponse,
 )
 from stitcher import Stitcher
 from tiled_inference import TiledInference
@@ -26,6 +30,7 @@ from volume_estimator import VolumeEstimate, VolumeEstimator
 app = FastAPI()
 model = TiledInference()
 predict_lock = threading.Lock()
+cloudflare = CloudflareClient("config.yaml")
 
 
 @app.post(path="/stitch")
@@ -168,3 +173,13 @@ def estimate(body: EstimateRequest) -> VolumeEstimate:
         ) from exc
 
     return result
+
+
+@app.get("/cataste")
+def lista_cataste() -> ListaCatasteResponse:
+    return ListaCatasteResponse(cataste=cloudflare.lista_cataste())
+
+
+@app.delete("/cataste/{catasta_id}", status_code=204)
+def rimuovi_catasta(catasta_id: str) -> None:
+    cloudflare.rimuovi_catasta(catasta_id)

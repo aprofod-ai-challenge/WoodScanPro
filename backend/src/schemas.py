@@ -1,5 +1,8 @@
+from pathlib import Path
+
 from pydantic import BaseModel
 
+from cloudflare_client import CatastaD1
 from volume_estimator import Circle, CircleBase, DistanceMeasurement, Point
 
 
@@ -29,3 +32,13 @@ class EstimateRequest(BaseModel):
     contour: list[Point]
     measurement: DistanceMeasurement
     length: float
+
+
+class ListaCatasteResponse(BaseModel):
+    cataste: list[CatastaD1]
+
+
+class ScaricaCatastaResponse(BaseModel):
+    video: Path | None
+    calibrazione: Path | None
+    orientation: Path | None
