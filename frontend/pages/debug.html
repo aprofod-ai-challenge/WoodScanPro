@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Debug — carica foto</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
+    <link rel="stylesheet" href="../style.css?v=a5dd6aa967c0">
+</head>
+<body>
+
+    <main class="app-shell" data-page="debug">
+        <div class="page-frame page-frame--dashboard">
+
+            <!-- ====== sidebar ====== -->
+            <aside data-sidebar></aside>
+
+            <!-- ====== contenuto ====== -->
+            <main class="page-main">
+
+                <header class="page-header">
+                    <div class="page-header-title">
+                        <span class="page-header-eyebrow">Modalità di test</span>
+                        <h1 class="page-title">Debug — carica foto</h1>
+                        <p class="page-subtitle">Carica una foto già pronta (es. una scheda Timbeter o un'immagine stitched di prova) per saltare lo stitching e aprire l'editor direttamente sui risultati del modello.</p>
+                    </div>
+                </header>
+
+                <section class="card form-section" style="max-width: 640px;">
+                    <h2 class="card-title">Carica un'immagine</h2>
+                    <form id="debug-form" class="form-grid-2">
+                        <label class="form-field form-field--wide">
+                            <span class="form-label">Codice catasta</span>
+                            <input class="input" name="codice" placeholder="Es. 2S26-sez1" required>
+                        </label>
+                        <label class="form-field form-field--wide">
+                            <span class="form-label">Immagine</span>
+                            <input class="input" type="file" name="image" accept="image/*" required>
+                            <span class="form-hint">Png / jpg. Il modello la userà direttamente, senza stitching.</span>
+                        </label>
+                        <div class="form-field form-field--wide" style="flex-direction: row; justify-content: flex-end; gap: 12px;">
+                            <button type="submit" class="btn btn--primary">
+                                <span class="icon icon--sm">cloud_upload</span>
+                                Elabora
+                            </button>
+                        </div>
+                        <span class="form-hint form-field--wide" data-el="debug-status" style="min-height: 20px;"></span>
+                    </form>
+                </section>
+
+            </main>
+        </div>
+    </main>
+
+    <script type="module">
+        // Debug: pipeline a partire da un'immagine già stitched. Salta /stitch
+        // e chiama direttamente predict → fit-circles → fit-contour → POST /cataste.
+        // Pensato come strumento interno; verrà rimosso in futuro.
+        import {
+            predictMasks, fitCircles, fitContour, createCatasta,
+        } from '../api.js?v=a5dd6aa967c0';
+
+        async function submitDebugUpload(event) {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const status = document.querySelector('[data-el="debug-status"]');
+            const button = form.querySelector('button[type="submit"]');
+            const codice = form.elements.codice.value.trim();
+            const image = form.elements.image.files[0];
+            if (!codice || !image) {
+                status.textContent = "Inserisci codice e seleziona un'immagine.";
+                return false;
+            }
+            button.disabled = true;
+            try {
+                status.textContent = 'Riconoscimento tronchi…';
+                const prediction = await predictMasks(image);
+                status.textContent = 'Fit cerchi…';
+                const circles = await fitCircles(prediction.masks, prediction.scores);
+                const bitmap = await createImageBitmap(image);
+                const imageShape = [bitmap.height, bitmap.width];
+                status.textContent = 'Calcolo bordo…';
+                const contour = circles.length >= 3
+                    ? await fitContour(circles, imageShape)
+                    : [];
+                status.textContent = 'Salvataggio…';
+                await createCatasta({
+                    codice,
+                    stitchedBlob: image,
+                    metadata: { n_tronchi: circles.length },
+                    contour,
+                    cerchi: circles.map(c => ({
+                        cx: c.cx, cy: c.cy, radius: c.radius,
+                        confidence: c.confidence ?? null,
+                        diametro: null,
+                    })),
+                });
+                window.location.href = `./elaborazione.html?id=${encodeURIComponent(codice)}`;
+            } catch (err) {
+                status.textContent = `Elaborazione non riuscita: ${err.message}`;
+                button.disabled = false;
+            }
+            return false;
+        }
+
+        document.getElementById('debug-form')?.addEventListener('submit', submitDebugUpload);
+    </script>
+    <script type="module" src="../app.js?v=a5dd6aa967c0"></script>
+</body>
+</html>

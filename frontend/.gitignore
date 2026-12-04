@@ -1,0 +1,18 @@
+# macOS
+.DS_Store
+
+# editor
+.vscode/
+.idea/
+
+# ambiente locale
+.env
+.env.local
+
+# notebook esplorativi con credenziali (es. token Cloudflare Workers)
+db/
+
+# node (se in futuro aggiungiamo build tooling)
+node_modules/
+dist/
+build/

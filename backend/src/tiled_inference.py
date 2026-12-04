@@ -27,10 +27,12 @@ class TiledInference:
             perform_standard_pred=False,
         )
 
-        masks = [
-            pred.mask.bool_mask
-            for pred in result_sliced.object_prediction_list
-            if pred.mask is not None
-        ]
+        # Mask + score YOLO della stessa prediction: due liste parallele.
+        masks, scores = [], []
+        for pred in result_sliced.object_prediction_list:
+            if pred.mask is None:
+                continue
+            masks.append(pred.mask.bool_mask)
+            scores.append(float(pred.score.value))
 
-        return masks
+        return masks, scores

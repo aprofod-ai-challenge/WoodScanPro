@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Statistiche</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
+    <link rel="stylesheet" href="../style.css?v=a5dd6aa967c0">
+</head>
+<body>
+
+    <main class="app-shell" data-page="statistiche">
+        <div class="page-frame page-frame--dashboard">
+
+            <!-- ====== sidebar ====== -->
+            <aside data-sidebar></aside>
+
+            <!-- ====== contenuto ====== -->
+            <main class="page-main">
+                <header class="page-header">
+                    <div class="page-header-title">
+                        <h1 class="page-title">Statistiche</h1>
+                        <p class="page-subtitle" data-stats-period>Caricamento dati dall’archivio…</p>
+                    </div>
+                    <div class="page-tools">
+                        <button class="btn btn--outline" data-action="stats-export">
+                            <span class="icon icon--sm">table_view</span> Esporta CSV
+                        </button>
+                    </div>
+                </header>
+
+                <section class="stats-filter-bar">
+                    <div class="form-field">
+                        <span class="form-label form-label--sm">Periodo</span>
+                        <div class="date-range">
+                            <input type="date" class="date-input" aria-label="Dal" data-stats-from>
+                            <span class="date-range-sep">–</span>
+                            <input type="date" class="date-input" aria-label="Al" data-stats-to>
+                        </div>
+                    </div>
+                    <div class="form-field stats-category-filter">
+                        <span class="form-label form-label--sm">Categoria</span>
+                        <div class="select-wrap">
+                            <select class="select select--sm" data-stats-category><option value="">Tutte le categorie</option></select>
+                            <span class="icon select-chevron select-chevron--sm">expand_more</span>
+                        </div>
+                    </div>
+                    <label class="form-field">
+                        <span class="form-label form-label--sm">Specie</span>
+                        <div class="select-wrap"><select class="select select--sm" data-stats-species><option value="">Tutte le specie</option></select><span class="icon select-chevron select-chevron--sm">expand_more</span></div>
+                    </label>
+                    <label class="form-field">
+                        <span class="form-label form-label--sm">Assortimento</span>
+                        <div class="select-wrap"><select class="select select--sm" data-stats-assortimento><option value="">Tutti gli assortimenti</option></select><span class="icon select-chevron select-chevron--sm">expand_more</span></div>
+                    </label>
+                    <label class="form-field">
+                        <span class="form-label form-label--sm">Deposito</span>
+                        <div class="select-wrap"><select class="select select--sm" data-stats-zona><option value="">Tutti i depositi</option></select><span class="icon select-chevron select-chevron--sm">expand_more</span></div>
+                    </label>
+                    <label class="form-field">
+                        <span class="form-label form-label--sm">Classificazione</span>
+                        <div class="select-wrap"><select class="select select--sm" data-stats-classificazione><option value="">Tutte</option></select><span class="icon select-chevron select-chevron--sm">expand_more</span></div>
+                    </label>
+                    <button type="button" class="filter-clear" data-action="stats-clear">
+                        <span class="icon icon--sm">filter_alt_off</span> Azzera filtri
+                    </button>
+                </section>
+
+                <div class="kpi-grid">
+                    <div class="kpi-card"><span class="kpi-card-label">Cataste</span><div class="kpi-card-value" data-stats-kpi="count">—</div></div>
+                    <div class="kpi-card"><span class="kpi-card-label">Volume totale</span><div class="kpi-card-value"><span data-stats-kpi="volume">—</span><span class="unit">m³</span></div></div>
+                    <div class="kpi-card"><span class="kpi-card-label">Tronchi</span><div class="kpi-card-value" data-stats-kpi="trunks">—</div></div>
+                    <div class="kpi-card"><span class="kpi-card-label">Diametro medio</span><div class="kpi-card-value"><span data-stats-kpi="diameter">—</span><span class="unit">cm</span></div></div>
+                    <div class="kpi-card"><span class="kpi-card-label">Pieni / vuoti, media</span><div class="kpi-card-value"><span data-stats-kpi="ratio">—</span><span class="kpi-card-value-sub" data-stats-kpi="voids"></span></div><div class="kpi-card-bar"><div class="kpi-card-bar-fill" data-stats-ratio-bar></div></div></div>
+                </div>
+
+                <div class="hint-line"><span class="icon icon--sm">ads_click</span>Seleziona una barra per aprire nell’archivio le cataste corrispondenti.</div>
+
+                <div class="summary-grid stats-chart-grid">
+                    <section class="card chart-card">
+                        <div class="chart-card-head"><h2 class="card-title">Volume per mese</h2><span class="chart-card-note">m³, suddivisi per categoria</span></div>
+                        <div class="stacked-columns" data-chart="stats-months"></div>
+                        <div class="chart-legend" data-stats-month-legend></div>
+                    </section>
+                    <section class="card chart-card">
+                        <div class="chart-card-head"><h2 class="card-title">Per categoria</h2><span class="chart-card-note">volume, cataste e tronchi</span></div>
+                        <div data-chart="stats-categories"></div>
+                    </section>
+                    <section class="card chart-card">
+                        <div class="chart-card-head"><h2 class="card-title">Per specie</h2><span class="chart-card-note">volume, cataste e tronchi</span></div>
+                        <div data-chart="stats-species"></div>
+                    </section>
+                    <section class="card chart-card">
+                        <div class="chart-card-head"><h2 class="card-title">Per assortimento</h2><span class="chart-card-note">volume, cataste e tronchi</span></div>
+                        <div data-chart="stats-assortimenti"></div>
+                    </section>
+                    <section class="card chart-card stats-diameter-card">
+                        <div class="chart-card-head"><h2 class="card-title">Distribuzione dei diametri</h2><span class="chart-card-note">numero di tronchi</span></div>
+                        <div class="diameter-chart" data-chart="stats-diameters"></div>
+                        <span class="chart-caption">Diametro della testata (cm)</span>
+                    </section>
+                    <section class="card chart-card stats-classif-card">
+                        <div class="chart-card-head"><h2 class="card-title">Per classificazione</h2><span class="chart-card-note">volume (m³)</span></div>
+                        <div class="diameter-chart" data-chart="stats-classifications"></div>
+                        <span class="chart-caption">Classificazione (pura o mista, come indicata nelle schede)</span>
+                    </section>
+                </div>
+                <p class="archive-modal-status" data-stats-status role="status"></p>
+            </main>
+        </div>
+    </main>
+
+    <script type="module" src="../app.js?v=a5dd6aa967c0"></script>
+</body>
+</html>

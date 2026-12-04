@@ -2,7 +2,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from cloudflare_client import CatastaD1
+from cloudflare import ScansioneD1
 from volume_estimator import CircleBase, DistanceMeasurement, Point
 
 
@@ -12,10 +12,12 @@ class StichRequest(BaseModel):
 
 class PredictResponse(BaseModel):
     masks: list[str]
+    scores: list[float]
 
 
 class FitCirclesRequest(BaseModel):
     masks: list[str]
+    scores: list[float] | None = None
 
 
 class FitCirclesResponse(BaseModel):
@@ -38,8 +40,8 @@ class EstimateRequest(BaseModel):
     length: float
 
 
-class ListaCatasteResponse(BaseModel):
-    cataste: list[CatastaD1]
+class ListaScansioniResponse(BaseModel):
+    scansioni: list[ScansioneD1]
 
 
 class ScaricaCatastaResponse(BaseModel):

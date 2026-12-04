@@ -1,0 +1,26 @@
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Modello YOLO (40MB, scaricato localmente)
+model.onnx
+
+# Video locali di test
+backend/data/
+
+# File e utility locali: non includere nelle pull request
+HANDOFF.md
+/export_catasta.py
+/upload_tar.py
+
+# Output locali degli script di export
+export_images/
+*.zip
+*_annotated.png
+
+# Config con credenziali Cloudflare
+backend/src/config.yaml

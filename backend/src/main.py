@@ -5,17 +5,19 @@ from typing import Annotated
 import cv2
 import numpy as np
 from fastapi import FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, Response
 from numpy.typing import NDArray
 
-from cloudflare_client import CloudflareClient
+import cloudflare
+from cataste_api import router as cataste_router
 from schemas import (
     EstimateRequest,
     FitCirclesRequest,
     FitCirclesResponse,
     FitContourRequest,
     FitContourResponse,
-    ListaCatasteResponse,
+    ListaScansioniResponse,
     PredictResponse,
     StichRequest,
 )
@@ -24,15 +26,26 @@ from tiled_inference import TiledInference
 from volume_estimator import VolumeEstimate, VolumeEstimator
 
 app = FastAPI()
+
+# CORS: permette al frontend (8080) di chiamare il backend (8000)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Importa tutti gli endpoint /cataste/ definiti in cataste_api.py
+app.include_router(cataste_router)
+
 model = TiledInference()
 predict_lock = threading.Lock()
-cloudflare = CloudflareClient("config.yaml")
 
 
 @app.post(path="/stitch_catasta")
 def stitch_catasta(body: StichRequest):
     try:
-        video, calibrazione, orientation = cloudflare.scarica_catasta(body.id_catasta)
+        video, calibrazione, orientation = cloudflare.scarica_scansione(body.id_catasta)
     except Exception as exc:
         print(exc)
         raise HTTPException(
@@ -79,7 +92,7 @@ def predict(file: Annotated[UploadFile, File()]) -> PredictResponse:
         raise HTTPException(400, "Invalid image")
 
     with predict_lock:
-        masks = model.predict(image)
+        masks, scores = model.predict(image)
 
     encoded_masks = []
     for mask in masks:
@@ -89,7 +102,7 @@ def predict(file: Annotated[UploadFile, File()]) -> PredictResponse:
             raise HTTPException(500, "Could not encode prediction mask")
         encoded_masks.append(base64.b64encode(png_buffer).decode("utf-8"))
 
-    return PredictResponse(masks=encoded_masks)
+    return PredictResponse(masks=encoded_masks, scores=scores)
 
 
 @app.post("/fit-circles")
@@ -125,7 +138,7 @@ def fit_circles(body: FitCirclesRequest) -> FitCirclesResponse:
 
         masks.append(np.asarray(mask, dtype=np.uint8))
 
-    result = estimator.fit_circles(masks)
+    result = estimator.fit_circles(masks, body.scores)
     return FitCirclesResponse(circles=result)
 
 
@@ -159,11 +172,74 @@ def estimate(body: EstimateRequest) -> VolumeEstimate:
     return result
 
 
-@app.get("/cataste")
-def lista_cataste() -> ListaCatasteResponse:
-    return ListaCatasteResponse(cataste=cloudflare.lista_cataste())
+# Scansioni grezze: tar caricati dall'app mobile (video + sidecar) in attesa
+# di essere elaborati. Diverse dalle `cataste` (già elaborate, su D1 con cerchi).
+@app.get("/scansioni")
+def lista_scansioni() -> ListaScansioniResponse:
+    return ListaScansioniResponse(scansioni=cloudflare.lista_scansioni())
 
 
-@app.delete("/cataste/{catasta_id}", status_code=204)
-def rimuovi_catasta(catasta_id: str) -> None:
-    cloudflare.rimuovi_catasta(catasta_id)
+@app.get("/scansioni/{scansione_id}/preview")
+def anteprima_scansione(scansione_id: str):
+    try:
+        preview_path = cloudflare.percorso_anteprima_scansione(scansione_id)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+    try:
+        if not preview_path.is_file():
+            video, _, _ = cloudflare.scarica_scansione(scansione_id)
+            if video is None or not video.is_file():
+                raise HTTPException(404, "Video della scansione non trovato")
+
+            capture = cv2.VideoCapture(str(video))
+            if not capture.isOpened():
+                capture.release()
+                raise HTTPException(422, "Impossibile leggere il video della scansione")
+            try:
+                frame_count = int(capture.get(cv2.CAP_PROP_FRAME_COUNT))
+                if frame_count > 1:
+                    capture.set(cv2.CAP_PROP_POS_FRAMES, frame_count // 2)
+                success, frame = capture.read()
+                if not success and frame_count > 1:
+                    capture.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                    success, frame = capture.read()
+            finally:
+                capture.release()
+
+            if not success or frame is None:
+                raise HTTPException(422, "Nessun frame leggibile nel video")
+
+            height, width = frame.shape[:2]
+            scale = min(640 / max(height, width), 1)
+            if scale < 1:
+                frame = cv2.resize(
+                    frame,
+                    (max(1, round(width * scale)), max(1, round(height * scale))),
+                    interpolation=cv2.INTER_AREA,
+                )
+            encoded_ok, encoded = cv2.imencode(
+                ".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 82]
+            )
+            if not encoded_ok:
+                raise HTTPException(500, "Impossibile creare l’anteprima")
+
+            preview_path.parent.mkdir(parents=True, exist_ok=True)
+            temp_path = preview_path.with_name(
+                f".{preview_path.name}.{threading.get_ident()}.tmp"
+            )
+            temp_path.write_bytes(encoded.tobytes())
+            temp_path.replace(preview_path)
+
+        return FileResponse(preview_path, media_type="image/jpeg")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        print(f"Anteprima scansione {scansione_id} fallita: {exc}")
+        raise HTTPException(500, "Impossibile creare l’anteprima della scansione") from exc
+
+
+@app.delete("/scansioni/{scansione_id}", status_code=204)
+def rimuovi_scansione(scansione_id: str) -> Response:
+    cloudflare.rimuovi_scansione(scansione_id)
+    return Response(status_code=204)

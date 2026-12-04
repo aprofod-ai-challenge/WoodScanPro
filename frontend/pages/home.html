@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Home</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
+    <link rel="stylesheet" href="../style.css?v=a5dd6aa967c0">
+</head>
+<body>
+
+    <main class="app-shell" data-page="home">
+
+            <div class="page-frame page-frame--dashboard">
+
+                <!-- ====== sidebar ====== -->
+                <aside data-sidebar></aside>
+
+                <!-- ====== contenuto ====== -->
+                <main class="page-main">
+
+                    <header class="page-header">
+                        <div class="page-header-title">
+                            <span class="page-header-eyebrow">Mercoledì 11 novembre</span>
+                            <h1 class="page-title">Ciao, APROFOD</h1>
+                            <p class="page-subtitle">Hai <strong data-field="pending-subtitle">cataste in gestione</strong>.</p>
+                        </div>
+                        <div class="page-tools">
+                            <form class="search-field" data-home-search role="search" aria-label="Cerca nell'archivio">
+                                <span class="icon icon--muted">search</span>
+                                <input class="search-field-input" type="search" name="q" placeholder="Cerca per codice catasta" autocomplete="off">
+                            </form>
+                        </div>
+                    </header>
+
+                    <!-- ====== blocco "Da controllare" + Zone ====== -->
+                    <div class="home-grid">
+
+                        <section class="card pending-card">
+                            <div class="pending-card-head">
+                                <div class="pending-stat">
+                                    <span class="badge badge--danger">Da elaborare</span>
+                                    <div class="pending-stat-number">
+                                        <span class="number" data-field="pending-count">—</span>
+                                        <span class="pending-stat-caption">cataste in gestione</span>
+                                    </div>
+                                </div>
+                                <a href="#" class="btn btn--primary" data-action="start-first-pending" aria-disabled="true">
+                                    Inizia dalla prima
+                                    <span class="icon icon--sm">arrow_forward</span>
+                                </a>
+                            </div>
+
+                            <div class="pending-cards-row" data-list="pending">
+                                <div class="pending-list-status" role="status">Caricamento cataste…</div>
+                            </div>
+                            <nav class="pending-pagination" data-el="pending-pagination" aria-label="Pagine cataste da elaborare" hidden></nav>
+                        </section>
+
+                        <section class="card card--list">
+                            <div class="zone-list-header">
+                                <h2 class="card-title">Zone</h2>
+                                <button type="button" class="link-ghost" data-action="toggle-home-zones" aria-expanded="false" hidden>
+                                    Mostra tutte
+                                    <span class="icon icon--sm">expand_more</span>
+                                </button>
+                            </div>
+
+                            <a href="#" class="zone-item" data-zona="Foresta demaniale di Cadino">
+                                <span class="zone-item-icon"><span class="icon icon--filled">folder</span></span>
+                                <span class="zone-item-info">
+                                    <span class="zone-item-name">F. D. di Cadino</span>
+                                    <span class="zone-item-stats" data-zone-stats="Foresta demaniale di Cadino">— cataste</span>
+                                </span>
+                                <span class="icon zone-item-chevron">chevron_right</span>
+                            </a>
+
+                            <a href="#" class="zone-item" data-zona="Foresta demaniale di Paneveggio">
+                                <span class="zone-item-icon"><span class="icon icon--filled">folder</span></span>
+                                <span class="zone-item-info">
+                                    <span class="zone-item-name">F. D. di Paneveggio</span>
+                                    <span class="zone-item-stats" data-zone-stats="Foresta demaniale di Paneveggio">— cataste</span>
+                                </span>
+                                <span class="icon zone-item-chevron">chevron_right</span>
+                            </a>
+
+                            <a href="#" class="zone-item" data-zona="Foresta demaniale di San Martino di Castrozza">
+                                <span class="zone-item-icon"><span class="icon icon--filled">folder</span></span>
+                                <span class="zone-item-info">
+                                    <span class="zone-item-name">F. D. di S. Martino di Castrozza</span>
+                                    <span class="zone-item-stats" data-zone-stats="Foresta demaniale di San Martino di Castrozza">— cataste</span>
+                                </span>
+                                <span class="icon zone-item-chevron">chevron_right</span>
+                            </a>
+
+                            <a href="#" class="zone-item" data-zona="Foresta demaniale di Valzanca">
+                                <span class="zone-item-icon"><span class="icon icon--filled">folder</span></span>
+                                <span class="zone-item-info">
+                                    <span class="zone-item-name">F. D. di Valzanca</span>
+                                    <span class="zone-item-stats" data-zone-stats="Foresta demaniale di Valzanca">— cataste</span>
+                                </span>
+                                <span class="icon zone-item-chevron">chevron_right</span>
+                            </a>
+
+                            <a href="#" class="zone-item" data-zona="Foresta demaniale di Valsorda">
+                                <span class="zone-item-icon"><span class="icon icon--filled">folder</span></span>
+                                <span class="zone-item-info">
+                                    <span class="zone-item-name">F. D. di Valsorda</span>
+                                    <span class="zone-item-stats" data-zone-stats="Foresta demaniale di Valsorda">— cataste</span>
+                                </span>
+                                <span class="icon zone-item-chevron">chevron_right</span>
+                            </a>
+
+                            <a href="#" class="zone-item" data-zona="Foresta demaniale del monte Bondone">
+                                <span class="zone-item-icon"><span class="icon icon--filled">folder</span></span>
+                                <span class="zone-item-info">
+                                    <span class="zone-item-name">F. D. del monte Bondone</span>
+                                    <span class="zone-item-stats" data-zone-stats="Foresta demaniale del monte Bondone">— cataste</span>
+                                </span>
+                                <span class="icon zone-item-chevron">chevron_right</span>
+                            </a>
+
+                            <a href="#" class="zone-item" data-zona="Foresta demaniale di Campobrun">
+                                <span class="zone-item-icon"><span class="icon icon--filled">folder</span></span>
+                                <span class="zone-item-info">
+                                    <span class="zone-item-name">F. D. di Campobrun</span>
+                                    <span class="zone-item-stats" data-zone-stats="Foresta demaniale di Campobrun">— cataste</span>
+                                </span>
+                                <span class="icon zone-item-chevron">chevron_right</span>
+                            </a>
+
+                            <a href="#" class="zone-item" data-zona="Foresta demaniale della Scanuppia">
+                                <span class="zone-item-icon"><span class="icon icon--filled">folder</span></span>
+                                <span class="zone-item-info">
+                                    <span class="zone-item-name">F. D. della Scanuppia</span>
+                                    <span class="zone-item-stats" data-zone-stats="Foresta demaniale della Scanuppia">— cataste</span>
+                                </span>
+                                <span class="icon zone-item-chevron">chevron_right</span>
+                            </a>
+
+                            <a href="#" class="zone-item" data-zona="Foresta demaniale di Monte San Pietro">
+                                <span class="zone-item-icon"><span class="icon icon--filled">folder</span></span>
+                                <span class="zone-item-info">
+                                    <span class="zone-item-name">F. D. di Monte San Pietro</span>
+                                    <span class="zone-item-stats" data-zone-stats="Foresta demaniale di Monte San Pietro">— cataste</span>
+                                </span>
+                                <span class="icon zone-item-chevron">chevron_right</span>
+                            </a>
+                        </section>
+                    </div>
+
+                    <!-- ====== riepilogo mensile ====== -->
+                    <section class="summary">
+                        <div class="summary-head">
+                            <h2 class="summary-title">
+                                Riepilogo
+                                <span class="summary-title-note" data-summary-title-note></span>
+                            </h2>
+                            <div class="summary-controls">
+                                <div class="segmented" role="group" aria-label="Intervallo riepilogo">
+                                    <button type="button" class="segmented-option segmented-option--active" data-summary-mode="month" aria-pressed="true">Mese</button>
+                                    <button type="button" class="segmented-option" data-summary-mode="year" aria-pressed="false">Anno</button>
+                                </div>
+                                <div class="stepper">
+                                    <button type="button" class="btn--round-sm" data-summary-step="-1" aria-label="Periodo precedente">
+                                        <span class="icon">chevron_left</span>
+                                    </button>
+                                    <span class="stepper-label" data-summary-period></span>
+                                    <button type="button" class="btn--round-sm" data-summary-step="1" aria-label="Periodo successivo" disabled>
+                                        <span class="icon">chevron_right</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="summary-grid">
+
+                            <div class="card card--dark summary-card">
+                                <div class="summary-card-stat">
+                                    <span class="summary-card-eyebrow">Volume misurato</span>
+                                    <div class="summary-card-number">
+                                        <span class="number" data-summary-volume>—</span>
+                                        <span class="unit">m³</span>
+                                    </div>
+                                    <div class="summary-card-trend">
+                                        <span class="badge badge--accent badge--sm" data-summary-volume-trend>—</span>
+                                        <span class="summary-card-trend-note" data-summary-volume-trend-note></span>
+                                    </div>
+                                </div>
+                                <div class="summary-breakdown" role="group" aria-label="Suddividi il volume per">
+                                    <button type="button" class="summary-breakdown-button summary-breakdown-button--active" data-summary-breakdown="specie" aria-pressed="true">Specie</button>
+                                    <button type="button" class="summary-breakdown-button" data-summary-breakdown="categoria" aria-pressed="false">Categorie</button>
+                                </div>
+                                <div class="bars summary-volume-bars" data-chart="volume-breakdown"></div>
+                            </div>
+
+                            <div class="card summary-card summary-card--split">
+                                <div class="summary-card-stat">
+                                    <span class="summary-card-eyebrow">Cataste misurate</span>
+                                    <span class="number" data-summary-count>—</span>
+                                </div>
+                                <div class="summary-divider"></div>
+                                <div class="summary-card-stat">
+                                    <span class="summary-card-eyebrow">Tronchi in totale</span>
+                                    <span class="number" data-summary-trunks>—</span>
+                                </div>
+                            </div>
+
+                            <div class="card summary-card">
+                                <div class="summary-card-stat">
+                                    <span class="summary-card-eyebrow">Diametro medio dei tronchi</span>
+                                    <div class="summary-card-number">
+                                        <span class="number" data-summary-diameter>—</span>
+                                        <span class="unit">cm</span>
+                                    </div>
+                                    <span class="chart-hint">Tronchi per classe di diametro (cm)</span>
+                                </div>
+                                <div class="bars bars--tight" data-chart="diametri"></div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- ====== ultime confermate ====== -->
+                    <section class="card card--table">
+                        <div class="card-header">
+                            <h2 class="card-title">Ultime confermate</h2>
+                            <a href="./archivio.html" class="link-ghost">
+                                Vai all'archivio
+                                <span class="icon icon--sm">arrow_forward</span>
+                            </a>
+                        </div>
+
+                        <div class="table home-archive-table" data-list="home-confirmed">
+                            <div class="table-row table-row--head">
+                                <span>Codice</span>
+                                <span>Deposito</span>
+                                <span>Misurata da</span>
+                                <span>Data</span>
+                                <span class="table-cell--right">Nr tronchi</span>
+                                <span class="table-cell--right">Volume</span>
+                                <span>Stato</span>
+                            </div>
+                            <div class="table-row table-row--body table-empty" role="status">Caricamento archivio…</div>
+                        </div>
+                    </section>
+
+                </main>
+            </div>
+        
+
+    </main>
+
+                    <script type="module" src="../app.js?v=a5dd6aa967c0"></script>
+</body>
+</html>
