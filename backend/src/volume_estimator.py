@@ -15,6 +15,7 @@ class CircleBase(BaseModel):
     cx: float
     cy: float
     radius: float
+    confidence: float | None = None
 
 
 class Circle(CircleBase):
@@ -77,9 +78,13 @@ class VolumeEstimator:
         wood_volume_ratio = wood_volume / contour_volume
         return wood_volume_ratio
 
-    def fit_circles(self, masks: list[NDArray[np.uint8]]) -> list[CircleBase]:
+    def fit_circles(
+        self,
+        masks: list[NDArray[np.uint8]],
+        scores: list[float] | None = None,
+    ) -> list[CircleBase]:
         circles = []
-        for mask in masks:
+        for i, mask in enumerate(masks):
             binary_mask = (mask > 0).astype(np.uint8)
             if not np.any(binary_mask):
                 continue
@@ -91,8 +96,15 @@ class VolumeEstimator:
             if radius <= 0.0:
                 continue
 
+            # Propaga il confidence YOLO della mask corrispondente (se fornito).
+            confidence = float(scores[i]) if scores is not None and i < len(scores) else None
             circles.append(
-                CircleBase(cx=float(cx - 1), cy=float(cy - 1), radius=float(radius))
+                CircleBase(
+                    cx=float(cx - 1),
+                    cy=float(cy - 1),
+                    radius=float(radius),
+                    confidence=confidence,
+                )
             )
         return circles
 

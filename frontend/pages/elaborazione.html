@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Elaborazione</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
+    <link rel="stylesheet" href="../style.css?v=a5dd6aa967c0">
+</head>
+<body>
+
+    <main class="app-shell" data-page="elaborazione">
+
+        <!-- ================================================================
+             Vista "proc" — il PC sta preparando la foto e cercando i tronchi.
+             ================================================================ -->
+        <div data-sub="proc">
+            <div class="page-frame page-frame--workbench">
+
+                <!-- ====== sidebar compatta ====== -->
+                <aside data-sidebar data-sidebar-compact></aside>
+
+                <!-- ====== contenuto ====== -->
+                <div class="workbench-main">
+
+                    <header class="workbench-header">
+                        <div class="workbench-header-left">
+                            <a href="./home.html" title="Torna alla home" class="btn--round">
+                                <span class="icon">arrow_back</span>
+                            </a>
+                            <div class="workbench-title-block">
+                                <span class="workbench-breadcrumb">
+                                    <a href="./home.html">Home</a> · Video da elaborare
+                                </span>
+                                <div class="workbench-title-row">
+                                    <h1 class="workbench-title">Catasta <span data-field="codice">—</span></h1>
+                                    <span class="badge badge--neutral" data-field="stato-badge">In elaborazione</span>
+                                </div>
+                                <span class="workbench-metadata" data-field="metadata">Video caricato</span>
+                            </div>
+                        </div>
+                        <div class="workbench-actions">
+                            <button class="btn btn--danger-ghost" data-action="discard-reprocess">
+                                <span class="icon icon--sm">delete</span>
+                                Scarta, da rifare
+                            </button>
+                            <button class="btn btn--disabled" disabled>
+                                <span class="icon icon--sm">bookmark</span>
+                                Salva bozza
+                            </button>
+                            <button class="btn btn--primary-disabled" disabled>
+                                <span class="icon icon--sm">check</span>
+                                Conferma
+                            </button>
+                        </div>
+                    </header>
+
+                    <!-- ====== card di progresso ====== -->
+                    <section class="card progress-card">
+                        <div class="progress-card-head">
+                            <div class="progress-status">
+                                <span class="progress-status-line">
+                                    <span class="spinner"></span>
+                                    Il PC sta lavorando
+                                </span>
+                                <h2 class="progress-status-title" data-field="progress-title">In attesa...</h2>
+                            </div>
+                            <div class="progress-pct">
+                                <span class="progress-pct-value" data-field="progress-percent">0%</span>
+                                <span class="progress-pct-note" data-field="progress-note">Avanzamento per fasi</span>
+                            </div>
+                        </div>
+                        <div class="progress-bar" role="progressbar" aria-label="Avanzamento delle fasi di elaborazione" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                            <div class="progress-bar-fill" data-field="progress-bar" style="--p: 0%">
+                            </div>
+                        </div>
+                        <div class="progress-preview">
+                            <img class="progress-preview-image" data-el="progress-preview-image" alt="Immagine stitchata della catasta" hidden>
+                            <div class="progress-preview-scanner" data-el="progress-preview-scanner" hidden aria-hidden="true"></div>
+                        </div>
+                        <div class="step-grid">
+                            <div class="step-card" data-step="stitching">
+                                <div class="step-head">
+                                    <span class="step-marker">1</span>
+                                    <span class="step-title step-title--muted">Unione dei fotogrammi</span>
+                                </div>
+                                <span class="step-sub">Selezione e allineamento dei fotogrammi</span>
+                                <span class="step-meta">In attesa</span>
+                                <div class="step-progress">
+                                    <div class="step-progress-fill" style="--p: 0"></div>
+                                </div>
+                            </div>
+                            <div class="step-card" data-step="analysis">
+                                <div class="step-head">
+                                    <span class="step-marker">2</span>
+                                    <span class="step-title step-title--muted">Analisi della catasta</span>
+                                </div>
+                                <span class="step-sub" data-field="analysis-subtitle">Preparazione dell’analisi</span>
+                                <span class="step-meta">In attesa</span>
+                                <div class="step-progress"><div class="step-progress-fill" style="--p: 0"></div></div>
+                            </div>
+                            <div class="step-card" data-step="saving">
+                                <div class="step-head">
+                                    <span class="step-marker">3</span>
+                                    <span class="step-title step-title--muted">Salvataggio</span>
+                                </div>
+                                <span class="step-sub">Creazione della bozza da revisionare</span>
+                                <span class="step-meta">In attesa</span>
+                                <div class="step-progress">
+                                    <div class="step-progress-fill" style="--p: 0"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                </div>
+            </div>
+        </div>
+
+
+        <!-- ================================================================
+             Vista "editor" — l'utente controlla e corregge i cerchi proposti.
+             ================================================================ -->
+        <div data-sub="editor" hidden>
+            <div class="page-frame page-frame--workbench">
+
+                <!-- ====== sidebar compatta ====== -->
+                <aside data-sidebar data-sidebar-compact></aside>
+
+                <!-- ====== contenuto ====== -->
+                <div class="workbench-main">
+
+                    <header class="workbench-header">
+                        <div class="workbench-header-left">
+                            <a href="./home.html" title="Torna alla home" class="btn--round">
+                                <span class="icon">arrow_back</span>
+                            </a>
+                            <div class="workbench-title-block">
+                                <span class="workbench-breadcrumb">
+                                    <a href="./home.html">Home</a> · Video da elaborare
+                                </span>
+                                <div class="workbench-title-row">
+                                    <h1 class="workbench-title">Catasta <span data-field="codice">—</span></h1>
+                                    <span class="badge badge--danger" data-field="stato-badge">Da elaborare</span>
+                                </div>
+                                <span class="workbench-metadata" data-field="metadata">Video caricato</span>
+                            </div>
+                        </div>
+                        <div class="workbench-actions">
+                            <button class="btn btn--danger-ghost" data-action="discard-reprocess">
+                                <span class="icon icon--sm">delete</span>
+                                Scarta, da rifare
+                            </button>
+                            <button class="btn btn--outline" data-action="save-draft">
+                                <span class="icon icon--sm">bookmark</span>
+                                Salva bozza
+                            </button>
+                            <button class="btn btn--primary" data-action="confirm">
+                                <span class="icon icon--sm">check</span>
+                                Conferma e archivia
+                            </button>
+                        </div>
+                    </header>
+
+                    <!-- ====== editor canvas + pannello valori ====== -->
+                    <div class="summary-grid" style="grid-template-columns: minmax(0, 1fr) 340px; align-items: stretch">
+
+                        <section class="card" data-el="editor-card" style="padding: 0 0 12px; gap: 0">
+                            <div class="editor-toolbar-wrap">
+                                <div class="editor-toolbar-cols">
+                                    <!-- Colonna sx: modalità di modifica -->
+                                    <div class="editor-toolbar-actions">
+                                        <div class="editor-toolbar-line">
+                                            <button class="btn btn--outline" data-action="toggle-add-mode" title="Aggiungi tronco: clicca e trascina per disegnare (C)">
+                                                <span class="icon icon--sm">add_circle</span>
+                                                Aggiungi tronco
+                                                <span class="key-hint">C</span>
+                                            </button>
+                                            <button class="btn btn--outline" data-action="toggle-trunks-edit-mode" title="Modifica tronchi (M)">
+                                                <span class="icon icon--sm">edit</span>
+                                                Modifica tronchi
+                                                <span class="key-hint">M</span>
+                                            </button>
+                                            <button class="btn btn--outline" data-action="toggle-ref-mode" data-el="ref-toolbar-btn" title="Modifica riferimento metrico (R)" hidden>
+                                                <span class="icon icon--sm">straighten</span>
+                                                Modifica riferimento
+                                                <span class="key-hint">R</span>
+                                            </button>
+                                            <button class="btn btn--outline" data-action="toggle-contour-mode" data-el="contour-toolbar-btn" title="Modifica bordo (B)" hidden>
+                                                <span class="icon icon--sm">timeline</span>
+                                                Modifica bordo
+                                                <span class="key-hint">B</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <!-- Colonna dx: azioni di editing + zoom + fullscreen,
+                                         sotto l'indicatore di aggiornamento bordo. -->
+                                    <div class="editor-toolbar-right">
+                                    <div class="editor-toolbar-tools">
+                                        <button class="btn--round-sm editor-toolbar-icon" data-action="undo" aria-label="Annulla" title="Annulla (Ctrl+Z)" disabled>
+                                            <span class="icon">undo</span>
+                                        </button>
+                                        <button class="btn--round-sm editor-toolbar-icon" data-action="redo" aria-label="Ripeti" title="Ripeti (Ctrl+Y)" disabled>
+                                            <span class="icon">redo</span>
+                                        </button>
+                                        <button class="btn--round-sm editor-toolbar-icon" data-action="delete-selected" aria-label="Elimina selezionati" title="Elimina selezionati (Canc)">
+                                            <span class="icon">delete</span>
+                                        </button>
+                                        <div style="width: 1px; height: 28px; background: var(--color-border)"></div>
+                                        <button class="btn--round-sm editor-toolbar-icon" data-action="zoom-out" aria-label="Riduci zoom" title="Riduci zoom (−)">
+                                            <span class="icon">remove</span>
+                                        </button>
+                                        <span data-field="zoom-label" style="min-width: 44px; text-align: center; font: 500 13px var(--font-mono); color: var(--color-text-faint)">100%</span>
+                                        <button class="btn--round-sm editor-toolbar-icon" data-action="zoom-in" aria-label="Ingrandisci zoom" title="Ingrandisci zoom (+)">
+                                            <span class="icon">add</span>
+                                        </button>
+                                        <div style="width: 1px; height: 28px; background: var(--color-border)"></div>
+                                        <button class="btn--round-sm editor-toolbar-icon" data-action="zoom-fit" aria-label="Adatta immagine" title="Adatta immagine (0)">
+                                            <span class="icon icon--sm">fit_screen</span>
+                                        </button>
+                                        <button class="btn--round-sm editor-toolbar-icon" data-action="toggle-fullscreen" aria-label="Schermo intero" title="Schermo intero (F)">
+                                            <span class="icon icon--sm" data-field="fullscreen-icon">fullscreen</span>
+                                        </button>
+                                    </div>
+                                    </div>
+                                </div>
+                                <div class="editor-toolbar-visibility-row">
+                                    <div class="editor-toolbar-line">
+                                        <label class="toolbar-checkbox" data-el="modified-visibility-toggle" title="Evidenzia i tronchi modificati a mano (rosso tratteggiato)">
+                                            <input type="checkbox" data-action="toggle-modified-visibility">
+                                            <span>Mostra tronchi modificati</span>
+                                        </label>
+                                        <label class="toolbar-checkbox" data-el="ref-visibility-toggle" title="Mostra / nascondi il riferimento sull'immagine" hidden>
+                                            <input type="checkbox" data-action="toggle-ref-visibility" checked>
+                                            <span>Mostra riferimento</span>
+                                        </label>
+                                        <label class="toolbar-checkbox" data-el="contour-visibility-toggle" title="Mostra / nascondi il bordo della catasta" hidden>
+                                            <input type="checkbox" data-action="toggle-contour-visibility" checked>
+                                            <span>Mostra bordo</span>
+                                        </label>
+                                    </div>
+                                    <div class="editor-toolbar-right-info">
+                                        <div class="contour-edit-instructions" data-el="trunks-edit-instructions" hidden>
+                                            <span>↔ Trascina il centro per spostare il tronco</span>
+                                            <span>◯ Trascina il bordo per ridimensionarlo</span>
+                                            <span>Trascina fuori dai cerchi per spostare la vista</span>
+                                        </div>
+                                        <div class="contour-edit-instructions" data-el="contour-edit-instructions" hidden>
+                                            <span>＋ Doppio click sul bordo per aggiungere un pallino</span>
+                                            <span>− Doppio click su un pallino per rimuoverlo</span>
+                                        </div>
+                                        <div class="contour-edit-instructions" data-el="ref-edit-instructions" hidden>
+                                            <span>↔ Trascina gli estremi per riposizionare i punti</span>
+                                            <span>Modifica distanza e lunghezza nel popup, poi conferma</span>
+                                        </div>
+                                        <div class="contour-edit-instructions" data-el="ref-create-instructions" hidden>
+                                            <span>＋ Seleziona due punti sull’immagine</span>
+                                            <span>Inserisci distanza e lunghezza nel popup, poi conferma</span>
+                                        </div>
+                                        <div class="contour-updating" data-el="contour-updating" hidden>
+                                            <span class="spinner"></span>
+                                            <span>Aggiornamento bordo...</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Banner iniziale: quando la catasta non ha ancora riferimento,
+                                 invita l'operatore ad aggiungerlo. Cambia stato quando
+                                 si entra in modalità "pick 2 punti". -->
+                            <div class="ref-banner" data-el="ref-banner" hidden>
+                                <span class="icon" data-field="ref-banner-icon">straighten</span>
+                                <div class="ref-banner-text">
+                                    <strong data-field="ref-banner-title">Aggiungi il riferimento metrico</strong>
+                                    <span data-field="ref-banner-desc">Seleziona due punti sull'immagine e inserisci la distanza reale e la lunghezza dei tronchi, per visualizzare i volumi.</span>
+                                </div>
+                                <button class="btn btn--primary" data-action="toggle-ref-mode" data-field="ref-banner-btn">
+                                    <span class="icon icon--sm">add_location</span>
+                                    Aggiungi riferimento
+                                </button>
+                            </div>
+
+                            <!-- Area canvas: viewport fisso, contenuto interno trasformato con zoom/pan -->
+                            <div class="editor-canvas" data-el="editor-canvas">
+                                <div class="editor-canvas-inner" data-el="editor-canvas-inner">
+                                    <img class="editor-canvas-image" data-el="stitched-image" alt="Catasta elaborata">
+                                    <svg class="editor-canvas-contour" data-el="contour-svg" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">
+                                        <path data-el="contour-polygon" d=""></path>
+                                        <g data-el="contour-handles"></g>
+                                    </svg>
+                                    <div class="editor-canvas-circles" data-list="circles"></div>
+                                    <div class="editor-canvas-volumes" data-list="volumes"></div>
+                                    <div class="editor-canvas-reference" data-el="reference-layer"></div>
+                                    <div class="editor-canvas-overlay" data-el="editor-overlay"></div>
+                                </div>
+
+                                <!-- Popup dopo i due click: distanza reale tra i punti + lunghezza tronchi -->
+                                <div class="ref-popup" data-el="ref-popup" hidden>
+                                    <label class="form-field">
+                                        <span class="form-label form-label--sm">Distanza reale tra i due punti</span>
+                                        <div class="unit-input">
+                                            <input class="input" type="number" step="any" min="0" placeholder="Es. 1.5" data-el="ref-length-input" autofocus>
+                                            <select class="select unit-input-select" data-el="ref-length-unit">
+                                                <option value="m" selected>m</option>
+                                                <option value="cm">cm</option>
+                                            </select>
+                                        </div>
+                                    </label>
+                                    <label class="form-field">
+                                        <span class="form-label form-label--sm">Lunghezza dei tronchi</span>
+                                        <div class="unit-input">
+                                            <input class="input" type="number" step="0.1" min="0.1" placeholder="Es. 4" data-el="ref-trunk-input">
+                                            <select class="select unit-input-select" data-el="ref-trunk-unit">
+                                                <option value="m" selected>m</option>
+                                                <option value="cm">cm</option>
+                                            </select>
+                                        </div>
+                                    </label>
+                                    <div class="ref-popup-actions">
+                                        <button type="button" class="btn btn--ghost" data-action="ref-cancel">Annulla</button>
+                                        <button type="button" class="btn btn--primary" data-action="ref-confirm">
+                                            <span class="icon icon--sm">check</span>
+                                            Conferma
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                        </section>
+
+                        <!-- Colonna destra: valori + tronchi dubbi -->
+                        <div style="display: flex; flex-direction: column; gap: 20px">
+
+                            <section class="card" style="padding: 22px; gap: 16px">
+                                <div class="chart-card-head">
+                                    <h2 class="card-title">Valori</h2>
+                                    <span class="chart-card-note">valori senza carri</span>
+                                </div>
+                                <div style="display: flex; flex-direction: column; gap: 4px">
+                                    <span class="kpi-card-label">Tronchi</span>
+                                    <span class="progress-pct-value" data-field="tronchi-count">—</span>
+                                </div>
+                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-top: 14px; border-top: 1px solid var(--color-border)">
+                                    <div style="display: flex; flex-direction: column; gap: 4px">
+                                        <span class="kpi-card-label">Volume</span>
+                                        <div style="display: flex; align-items: baseline; gap: 4px">
+                                            <span data-field="volume" style="font-size: 28px; line-height: 32px; font-weight: 600; letter-spacing: -0.02em">—</span>
+                                            <span style="font-size: 15px; font-weight: 500">m³</span>
+                                        </div>
+                                    </div>
+                                    <div style="display: flex; flex-direction: column; gap: 4px">
+                                        <span class="kpi-card-label">Diametro medio</span>
+                                        <div style="display: flex; align-items: baseline; gap: 4px">
+                                            <span data-field="diametro" style="font-size: 28px; line-height: 32px; font-weight: 600; letter-spacing: -0.02em">—</span>
+                                            <span style="font-size: 15px; font-weight: 500">cm</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div style="display: flex; flex-direction: column; gap: 8px; padding-top: 14px; border-top: 1px solid var(--color-border)">
+                                    <div style="display: flex; justify-content: space-between; align-items: baseline">
+                                        <span class="kpi-card-label">Pieni / vuoti</span>
+                                        <span style="font-size: 15px; font-weight: 600">
+                                            <span data-field="pieni-vuoti-ratio">—</span>
+                                        </span>
+                                    </div>
+                                    <div class="kpi-card-bar">
+                                        <div class="kpi-card-bar-fill" data-field="pieni-bar" style="--p: 0%"></div>
+                                    </div>
+                                    <span data-field="pieni-vuoti-percent" style="font-size: 13px; color: var(--color-text-muted)">—</span>
+                                </div>
+                            </section>
+
+                            <section class="card" style="padding: 22px; gap: 16px">
+                                <div style="display: flex; flex-direction: column; gap: 10px">
+                                    <span class="badge badge--danger" style="align-self: flex-start">Confidenza del modello</span>
+                                    <p style="margin: 0; font-size: 14px; line-height: 20px; color: var(--color-text-neutral)">
+                                        Controlla i cerchi rossi e arancioni; premi Invio se quello evidenziato è corretto per confermarlo verde.
+                                    </p>
+                                </div>
+                                <div class="confidence-summary" data-el="confidence-summary">
+                                    <span><i class="confidence-dot confidence-dot--high"></i><strong data-field="confidence-high-count">—</strong> alta · ≥ 0,85</span>
+                                    <span><i class="confidence-dot confidence-dot--medium"></i><strong data-field="confidence-medium-count">—</strong> media · 0,65–0,85</span>
+                                    <span><i class="confidence-dot confidence-dot--low"></i><strong data-field="confidence-low-count">—</strong> da verificare · 0,55–0,65</span>
+                                    <div class="confidence-review-controls">
+                                        <button class="btn btn--outline btn--sm" data-action="confidence-review">Controlla</button>
+                                        <span data-field="confidence-review-status" aria-live="polite"></span>
+                                    </div>
+                                </div>
+                            </section>
+
+                        </div>
+
+                    </div>
+
+                    <!-- ====== form dati catasta + anteprima scheda ====== -->
+                    <div class="summary-grid" style="grid-template-columns: minmax(0, 1fr) 540px">
+
+                        <section class="card form-section">
+                            <h2 class="card-title">Scheda</h2>
+
+                            <!-- ====== Localizzazione ====== -->
+                            <div class="form-group">
+                                <h3 class="form-group-title">Localizzazione</h3>
+                                <div class="form-grid-3">
+                                    <label class="form-field">
+                                        <span class="form-label">Deposito</span>
+                                        <div class="select-wrap">
+                                            <select class="select" name="deposito" data-field="form-deposito">
+                                                <option value="">—</option>
+                                                <option>Foresta demaniale di Cadino</option>
+                                                <option>Foresta demaniale di Paneveggio</option>
+                                                <option>Foresta demaniale di San Martino di Castrozza</option>
+                                                <option>Foresta demaniale di Valzanca</option>
+                                                <option>Foresta demaniale di Valsorda</option>
+                                                <option>Foresta demaniale del monte Bondone</option>
+                                                <option>Foresta demaniale di Campobrun</option>
+                                                <option>Foresta demaniale della Scanuppia</option>
+                                                <option>Foresta demaniale di Monte San Pietro</option>
+                                            </select>
+                                            <span class="icon select-chevron">expand_more</span>
+                                        </div>
+                                    </label>
+
+                                    <label class="form-field">
+                                        <span class="form-label">Latitudine</span>
+                                        <input class="input" type="number" step="any" min="-90" max="90" inputmode="decimal" name="latitudine" data-field="form-latitudine" placeholder="—" value="">
+                                    </label>
+
+                                    <label class="form-field">
+                                        <span class="form-label">Longitudine</span>
+                                        <input class="input" type="number" step="any" min="-180" max="180" inputmode="decimal" name="longitudine" data-field="form-longitudine" placeholder="—" value="">
+                                    </label>
+                                </div>
+                            </div>
+
+                            <!-- ====== Dati catasta ====== -->
+                            <div class="form-group">
+                                <h3 class="form-group-title">Dati catasta</h3>
+
+                                <!-- Operatore / Data -->
+                                <div class="form-grid-2">
+                                    <label class="form-field">
+                                        <span class="form-label">Operatore</span>
+                                        <input class="input" name="operatore" data-field="form-operatore" placeholder="—" value="" readonly>
+                                    </label>
+
+                                    <label class="form-field">
+                                        <span class="form-label">Data</span>
+                                        <input class="input" type="date" name="data" data-field="form-data" value="">
+                                    </label>
+                                </div>
+
+                                <!-- Specie / Assortimento -->
+                                <div class="form-grid-2">
+                                    <label class="form-field">
+                                        <span class="form-label">Specie</span>
+                                        <div class="select-wrap">
+                                            <select class="select" name="specie" data-field="form-specie">
+                                                <option value="">—</option>
+                                                <option>Abete (misto con bianco)</option>
+                                                <option>Abete rosso</option>
+                                                <option>Larice</option>
+                                                <option>Faggio</option>
+                                            </select>
+                                            <span class="icon select-chevron">expand_more</span>
+                                        </div>
+                                    </label>
+
+                                    <label class="form-field">
+                                        <span class="form-label">Assortimento</span>
+                                        <div class="select-wrap">
+                                            <select class="select" name="assortimento" data-field="form-assortimento">
+                                                <option value="">—</option>
+                                                <option>Tronchi da sega</option>
+                                                <option>Paleria / sotto misure</option>
+                                                <option>Botoli</option>
+                                                <option>Travame</option>
+                                                <option>Materiale uso energetico / da cippato</option>
+                                            </select>
+                                            <span class="icon select-chevron">expand_more</span>
+                                        </div>
+                                    </label>
+                                </div>
+
+                                <!-- Categoria / (Specifica, solo se Altro) / Classificazione
+                                     La riga è 2-col di default. Quando Categoria = "Altro",
+                                     JS aggiunge la classe .form-row-categoria--altro e il
+                                     wrapper "Specifica" si inserisce TRA Categoria e
+                                     Classificazione (3 col). -->
+                                <div class="form-grid-2 form-row-categoria" data-el="categoria-row">
+                                    <label class="form-field">
+                                        <span class="form-label">Categoria</span>
+                                        <div class="select-wrap">
+                                            <select class="select" name="categoria" data-field="form-categoria">
+                                                <option value="">—</option>
+                                                <option value="schianti-vento">Legname da schianti da vento</option>
+                                                <option value="schianti-neve">Legname da schianti da neve</option>
+                                                <option value="ripresa-ordinaria">Da ripresa ordinaria</option>
+                                                <option value="bostrico">Bostrico</option>
+                                                <option value="altro">Altro</option>
+                                            </select>
+                                            <span class="icon select-chevron">expand_more</span>
+                                        </div>
+                                    </label>
+
+                                    <label class="form-field" data-field="form-categoria-altro-wrapper" hidden>
+                                        <span class="form-label">Specifica categoria</span>
+                                        <input class="input" name="categoria_altro" data-field="form-categoria-altro">
+                                    </label>
+
+                                    <div class="form-field">
+                                        <span class="form-label">Classificazione</span>
+                                        <div class="segmented segmented--full" data-field="form-classificazione">
+                                            <button type="button" class="segmented-option" data-value="A" aria-pressed="false">A</button>
+                                            <button type="button" class="segmented-option" data-value="B" aria-pressed="false">B</button>
+                                            <button type="button" class="segmented-option" data-value="C" aria-pressed="false">C</button>
+                                            <button type="button" class="segmented-option" data-value="D" aria-pressed="false">D</button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Lunghezza / Misura riferimento / Formula -->
+                                <div class="form-grid-3 form-grid-3--equal">
+                                    <label class="form-field">
+                                        <span class="form-label">Lunghezza del tronco</span>
+                                        <div class="stepper-input" data-el="stepper-lunghezza">
+                                            <button type="button" class="btn--round-sm" title="−0,5 m" data-stepper-delta="-0.5">
+                                                <span class="icon icon--sm">remove</span>
+                                            </button>
+                                            <input class="stepper-input-value" inputmode="decimal" name="lunghezza_tronchi" data-field="form-lunghezza" value="4">
+                                            <span class="stepper-input-unit">m</span>
+                                            <button type="button" class="btn--round-sm" title="+0,5 m" data-stepper-delta="0.5">
+                                                <span class="icon icon--sm">add</span>
+                                            </button>
+                                        </div>
+                                    </label>
+
+                                    <label class="form-field">
+                                        <span class="form-label">Misura del riferimento</span>
+                                        <input class="input input--readonly" data-field="form-misura-riferimento" value="—" readonly>
+                                    </label>
+
+                                    <label class="form-field">
+                                        <span class="form-label">Formula</span>
+                                        <div class="select-wrap">
+                                            <select class="select" name="formula" data-field="form-formula">
+                                                <option value="cilindrica">Cilindrica</option>
+                                            </select>
+                                            <span class="icon select-chevron">expand_more</span>
+                                        </div>
+                                    </label>
+                                </div>
+
+                                <!-- Quantità / Volume -->
+                                <div class="form-grid-2">
+                                    <label class="form-field">
+                                        <span class="form-label">Numero carri</span>
+                                        <input class="input" type="number" inputmode="numeric" min="0" step="1"
+                                               name="n_carri" data-field="form-n-carri" value="0">
+                                    </label>
+
+                                    <label class="form-field">
+                                        <span class="form-label">Volume unitario medio</span>
+                                        <input class="input input--readonly" data-field="form-volume-unitario" value="—" readonly>
+                                    </label>
+                                </div>
+
+                                <div class="form-grid-2">
+                                    <label class="form-field">
+                                        <span class="form-label">Quantità di tronchi senza carri</span>
+                                        <input class="input input--readonly" data-field="form-quantita-senza-carri" value="—" readonly>
+                                    </label>
+                                    <label class="form-field">
+                                        <span class="form-label">Quantità di tronchi con carri</span>
+                                        <input class="input input--readonly" data-field="form-quantita-tronchi" value="—" readonly>
+                                    </label>
+                                </div>
+                                <div class="form-grid-2">
+                                    <label class="form-field">
+                                        <span class="form-label">Volume senza carri</span>
+                                        <div class="form-volume-pair">
+                                            <input class="input input--readonly" data-field="form-volume-senza-carri" aria-label="Volume senza carri in metri cubi" value="—" readonly>
+                                            <input class="input input--readonly" data-field="form-volume-senza-carri-mst" aria-label="Volume senza carri in metri steri" value="—" readonly>
+                                        </div>
+                                    </label>
+
+                                    <div class="form-field">
+                                        <span class="form-label">Volume con carri</span>
+                                        <div class="form-volume-pair">
+                                            <input class="input input--readonly" data-field="form-volume-con-carri-m3" aria-label="Volume con carri in metri cubi" value="—" readonly>
+                                            <input class="input input--readonly" data-field="form-volume-con-carri-mst" aria-label="Volume con carri in metri steri" value="—" readonly>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Note -->
+                                <label class="form-field">
+                                    <span class="form-label">Note</span>
+                                    <textarea class="textarea" rows="3" name="note" data-field="form-note" placeholder="Accesso, stato del legname, altro da ricordare"></textarea>
+                                </label>
+                            </div>
+
+                            <!-- ====== Diametri (auto) ====== -->
+                            <div class="form-group">
+                                <div class="form-group-head">
+                                    <h3 class="form-group-title">Diametri</h3>
+                                    <div class="diametri-toggles" data-field="diametri-toggles">
+                                        <label class="diametri-toggle">
+                                            <input type="checkbox" data-field="toggle-tabella-diametri" checked>
+                                            <span>Tabella</span>
+                                        </label>
+                                        <label class="diametri-toggle">
+                                            <input type="checkbox" data-field="toggle-grafico-diametri" checked>
+                                            <span>Grafico</span>
+                                        </label>
+                                    </div>
+                                </div>
+                                <div class="diametri-table" data-field="form-diametri">
+                                    <div class="diametri-table-head">
+                                        <span>Diametro (cm)</span>
+                                        <span>Lunghezza (m)</span>
+                                        <span>Tronchi</span>
+                                    </div>
+                                    <div class="diametri-table-body" data-field="form-diametri-body">
+                                        <div class="diametri-empty">
+                                            <!-- Riempito quando c'è un riferimento valido -->
+                                            Imposta il riferimento per vedere la distribuzione dei diametri.
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="diametri-chart" data-field="form-diametri-chart" aria-label="Distribuzione gaussiana dei diametri"></div>
+                            </div>
+                        </section>
+
+                        <section class="card form-section">
+                            <div class="chart-card-head">
+                                <h2 class="card-title">Anteprima della scheda</h2>
+                                <span class="chart-card-note" data-field="preview-page-count">PDF · 2 pagine A4</span>
+                            </div>
+                            <div class="pdf-preview-pages">
+                                <article class="pdf-preview-page" aria-label="Pagina 1 di 2">
+                                    <div class="scheda-preview">
+                                        <div class="scheda-preview-code">
+                                            <span>Scheda catasta</span>
+                                            <span class="scheda-preview-stat-value" data-field="preview-codice">—</span>
+                                        </div>
+                                        <div class="scheda-preview-thumb" data-field="preview-thumb">
+                                            <img class="scheda-preview-image" data-el="preview-image" alt="Foto completa della catasta con annotazioni">
+                                            <svg class="scheda-preview-contour" data-el="preview-contour" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none"><path data-el="preview-contour-path"></path></svg>
+                                            <div class="scheda-preview-circles" data-list="preview-circles"></div>
+                                            <svg class="scheda-preview-circle-numbers" data-el="preview-circle-numbers" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none" aria-hidden="true"></svg>
+                                        </div>
+                                        <div class="scheda-preview-stats">
+                                            <div class="scheda-preview-stat">
+                                                <span class="scheda-preview-stat-value" data-field="preview-tronchi">—</span>
+                                                <span class="scheda-preview-stat-label">tronchi</span>
+                                            </div>
+                                            <div class="scheda-preview-stat scheda-preview-stat--volume">
+                                                <span class="scheda-preview-stat-value"><span data-field="preview-volume">—</span><span class="catasta-meta-value-unit">m³</span></span>
+                                                <span class="scheda-preview-stat-label">volume con carri</span>
+                                            </div>
+                                            <div class="scheda-preview-stat">
+                                                <span class="scheda-preview-stat-value"><span data-field="preview-diametro">—</span><span class="catasta-meta-value-unit">cm</span></span>
+                                                <span class="scheda-preview-stat-label">Ø medio</span>
+                                            </div>
+                                            <div class="scheda-preview-stat">
+                                                <span class="scheda-preview-stat-value" data-field="preview-pieni">—</span>
+                                                <span class="scheda-preview-stat-label">pieni / vuoti</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="scheda-preview-record">
+                                        <section class="scheda-preview-section">
+                                            <h3>Localizzazione</h3>
+                                            <dl class="scheda-preview-details scheda-preview-detail-row">
+                                                <div><dt>Deposito</dt><dd data-field="preview-deposito">—</dd></div>
+                                                <div><dt>Coordinate</dt><dd data-field="preview-coordinate">—</dd></div>
+                                            </dl>
+                                        </section>
+                                        <section class="scheda-preview-section">
+                                            <h3>Dati catasta</h3>
+                                            <dl class="scheda-preview-details scheda-preview-detail-row">
+                                                <div><dt>Operatore</dt><dd data-field="preview-operatore">—</dd></div>
+                                                <div><dt>Data</dt><dd data-field="preview-data">—</dd></div>
+                                            </dl>
+                                            <dl class="scheda-preview-details scheda-preview-detail-row">
+                                                <div><dt>Specie</dt><dd data-field="preview-specie">—</dd></div>
+                                                <div><dt>Assortimento</dt><dd data-field="preview-assortimento">—</dd></div>
+                                            </dl>
+                                            <dl class="scheda-preview-details scheda-preview-detail-row scheda-preview-category-row" data-el="preview-category-row">
+                                                <div><dt>Categoria</dt><dd data-field="preview-categoria">—</dd></div>
+                                                <div data-field="preview-categoria-altro-wrap" hidden><dt>Specifica categoria</dt><dd data-field="preview-categoria-altro">—</dd></div>
+                                                <div><dt>Classificazione</dt><dd data-field="preview-classificazione">—</dd></div>
+                                            </dl>
+                                            <dl class="scheda-preview-details scheda-preview-detail-row">
+                                                <div><dt>Lunghezza del tronco</dt><dd data-field="preview-lunghezza">—</dd></div>
+                                                <div><dt>Misura del riferimento</dt><dd data-field="preview-riferimento">—</dd></div>
+                                            </dl>
+                                            <dl class="scheda-preview-details scheda-preview-detail-row">
+                                                <div><dt>Diametro medio</dt><dd><span data-field="preview-diametro-dettaglio">—</span> cm</dd></div>
+                                                <div><dt>Formula</dt><dd data-field="preview-formula">—</dd></div>
+                                            </dl>
+                                            <dl class="scheda-preview-details scheda-preview-detail-row">
+                                                <div><dt>Quantità di tronchi senza carri</dt><dd data-field="preview-quantita-senza-carri">—</dd></div>
+                                                <div><dt>Quantità di tronchi con carri</dt><dd data-field="preview-quantita">—</dd></div>
+                                            </dl>
+                                            <dl class="scheda-preview-details scheda-preview-detail-row scheda-preview-detail-row--volumes">
+                                                <div><dt>Volume senza carri</dt><dd data-field="preview-volume-senza-carri">—</dd></div>
+                                                <div><dt>Volume con carri</dt><dd class="scheda-preview-volume-emphasis" data-field="preview-volume-dati">—</dd></div>
+                                            </dl>
+                                            <dl class="scheda-preview-details scheda-preview-detail-row scheda-preview-detail-row--notes">
+                                                <div><dt>Note</dt><dd data-field="preview-note">—</dd></div>
+                                            </dl>
+                                        </section>
+                                    </div>
+                                    <span class="pdf-preview-page-number" data-field="pdf-preview-page-number">Pagina 1 di 2</span>
+                                </article>
+
+                                <article class="pdf-preview-page pdf-preview-page--diametri" aria-label="Pagina 2 di 2">
+                                    <section class="scheda-preview-section">
+                                        <h3>Distribuzione dei diametri</h3>
+                                        <div class="diametri-table scheda-preview-diametri">
+                                            <div class="diametri-table-head">
+                                                <span>Diametro (cm)</span><span>Lunghezza (m)</span><span>Tronchi</span>
+                                            </div>
+                                            <div class="diametri-table-body" data-field="preview-diametri-body">
+                                                <div class="diametri-empty">Imposta il riferimento per vedere la distribuzione dei diametri.</div>
+                                            </div>
+                                        </div>
+                                    </section>
+                                    <span class="pdf-preview-page-number" data-field="pdf-preview-page-number">Pagina 2 di 2</span>
+                                </article>
+
+                                <article class="pdf-preview-page pdf-preview-page--grafico" aria-label="Grafico dei diametri">
+                                    <section class="scheda-preview-section">
+                                        <h3>Distribuzione dei diametri — curva gaussiana</h3>
+                                        <div class="diametri-chart diametri-chart--preview" data-field="preview-diametri-chart" aria-label="Curva gaussiana dei diametri">
+                                            <div class="diametri-empty">Imposta il riferimento per vedere la curva dei diametri.</div>
+                                        </div>
+                                    </section>
+                                    <span class="pdf-preview-page-number" data-field="pdf-preview-page-number">—</span>
+                                </article>
+                            </div>
+                        </section>
+
+                    </div>
+
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <script type="module" src="../app.js?v=a5dd6aa967c0"></script>
+</body>
+</html>
