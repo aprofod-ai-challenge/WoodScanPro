@@ -34,6 +34,9 @@ WoodScanPro/
 ├── backend/                     # API FastAPI + pipeline di visione
 │   ├── pyproject.toml           # dipendenze (gestite con uv)
 │   ├── model.onnx               # modello YOLO (non versionato, vedi Setup)
+│   ├── scripts/
+│   │   ├── build-cache.mjs      # cache-bust dei ?v=<hash> nei file frontend
+│   │   └── upload_tar.py        # carica un TAR su R2 e lo registra su D1
 │   └── src/
 │       ├── main.py              # entrypoint FastAPI
 │       ├── cataste_api.py       # rotte /scansioni, /cataste, /stitch_catasta, ...
@@ -56,9 +59,6 @@ WoodScanPro/
 │   ├── assets/                  # loghi e font
 │   └── vendor/                  # librerie di terze parti (html2pdf)
 │
-├── scripts/
-│   ├── build-cache.mjs          # cache-bust dei ?v=<hash> nei file frontend
-│   └── upload_tar.py            # carica un TAR su R2 e lo registra su D1
 └── export_catasta.py
 ```
 
@@ -120,14 +120,14 @@ Aprire poi [http://127.0.0.1:5500/pages/home.html](http://127.0.0.1:5500/pages/h
 
 ## Caricamento di un TAR su R2 e D1
 
-Lo script `scripts/upload_tar.py` carica un archivio `.tar` nel bucket R2
+Lo script `backend/scripts/upload_tar.py` carica un archivio `.tar` nel bucket R2
 configurato e inserisce la riga corrispondente nella tabella `scansioni` di
 D1, rendendo la scansione visibile nella home della webapp. Le credenziali
 vengono lette da `backend/src/config.yaml` (vedi [Setup iniziale](#setup-iniziale)).
 
 ```bash
 pip install boto3 requests pyyaml
-python scripts/upload_tar.py <path_tar> [id]
+python backend/scripts/upload_tar.py <path_tar> [id]
 ```
 
 Se `id` viene omesso, viene usato il nome del file senza estensione.
@@ -135,7 +135,7 @@ Se `id` viene omesso, viene usato il nome del file senza estensione.
 Esempio:
 
 ```bash
-python scripts/upload_tar.py ~/Downloads/106P26_03.tar 106P26_03
+python backend/scripts/upload_tar.py ~/Downloads/106P26_03.tar 106P26_03
 ```
 
 ## Convenzioni di sviluppo
@@ -144,7 +144,7 @@ Prima di committare modifiche al frontend, rigenerare gli hash di cache-bust
 (`?v=<hash>`) con:
 
 ```bash
-node scripts/build-cache.mjs
+node backend/scripts/build-cache.mjs
 ```
 
 Lo script calcola un hash SHA-256 dei file `.js` e `.css` sotto `frontend/`

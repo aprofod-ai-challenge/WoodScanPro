@@ -20,7 +20,7 @@ import boto3
 import requests
 import yaml
 
-_CONFIG_PATH = Path(__file__).resolve().parent.parent / "backend" / "src" / "config.yaml"
+_CONFIG_PATH = Path(__file__).resolve().parent.parent / "src" / "config.yaml"
 if not _CONFIG_PATH.is_file():
     print(f"✗ Config non trovata: {_CONFIG_PATH}")
     sys.exit(1)

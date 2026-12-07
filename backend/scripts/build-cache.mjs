@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /*
  * Aggiorna i parametri ?v= del frontend usando un hash dei file JS e CSS.
- * Uso: node scripts/build-cache.mjs [--dry-run]
+ * Uso: node backend/scripts/build-cache.mjs [--dry-run]
  * Ignora frontend/vendor/.
  */
 import { createHash } from 'node:crypto';
@@ -10,7 +10,8 @@ import { join, relative, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
-const PROJECT_ROOT = dirname(SCRIPT_DIR);
+// Lo script sta in backend/scripts/: la root del progetto è due livelli sopra.
+const PROJECT_ROOT = dirname(dirname(SCRIPT_DIR));
 const FRONTEND = join(PROJECT_ROOT, 'frontend');
 const DRY_RUN = process.argv.includes('--dry-run');
 
